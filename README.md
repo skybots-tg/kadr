@@ -1,4 +1,4 @@
-# Kadr — macOS-style screenshots for Windows
+# Kadr — macOS-style screenshots and screen recording for Windows
 
 **English** · [Русский](README.ru.md)
 
@@ -17,6 +17,7 @@ Press **PrtSc** and the screen freezes. Select an area, draw an arrow, type a no
 - **Annotate in place:** arrows (drag the midpoint to curve them), rectangles, ellipses, pen, highlighter, text in three styles, numbered step counters. Every mark can be selected, moved and recolored. `Ctrl+Z` / `Ctrl+Y`.
 - **Four ways to hide things:** pixelate, blur, solid redaction box and "focus" (blur everything around the area).
 - **Floating thumbnail** after each shot: click to edit, drag the file straight into Telegram, Slack, a browser or Explorer, swipe right to dismiss.
+- **Screen recording** (`Ctrl+Shift+6`): a region, a window or the whole screen, up to 60 fps, with computer sound and your microphone. Countdown, pause, and a way to throw away a bad take; the frame and the buttons never show up in the video. The finished MP4 is in the folder, on the clipboard and in the floating thumbnail at once: play it or drag it into a chat.
 - **Pin to screen** (`Ctrl+P`): keep a screenshot on top of all windows; mouse wheel zooms, `Ctrl+wheel` changes opacity.
 - **Choose the quality:** PNG, pixel for pixel, or JPEG in three levels (Maximum, High, Compact); coloured text stays crisp in JPEG too.
 - **English and Russian interface.** The language follows Windows and can be switched in the settings.
@@ -24,6 +25,8 @@ Press **PrtSc** and the screen freezes. Select an area, draw an arrow, type a no
 - **Updates itself** from GitHub releases, quietly, when you are not taking a screenshot (can be turned off).
 
 ![Window screenshot with shadow](docs/en/window.png)
+
+![Screen recording](docs/en/record.png)
 
 ![Blur and redaction](docs/en/blur.png)
 
@@ -38,13 +41,16 @@ Press **PrtSc** and the screen freezes. Select an area, draw an arrow, type a no
 | `PrtSc`, `Ctrl+Shift+4` | Capture a region |
 | `Ctrl+Shift+5` | Capture a window |
 | `Shift+PrtSc`, `Ctrl+Shift+3` | Full screen (the monitor under the cursor) |
+| `Ctrl+Shift+6` | Record video: choose what to film; again to finish |
 | `Space` | Before selecting: window mode; while selecting: move the frame |
 | `A` `R` `O` `P` `H` `T` `N` `B` | Arrow, rectangle, oval, pen, highlighter, text, counter, blur |
 | `1`–`9`, `[` `]` | Color, stroke width |
 | `Enter` / `Ctrl+C` | Copy and close |
 | `Ctrl+S` · `Ctrl+P` · `Esc` | Save as… · pin · cancel |
 
-Capture hotkeys can be changed in the settings (tray icon → Settings…).
+While choosing what to film, `Enter` takes the whole screen, `Space` the same area as last time, and one more `Enter` starts recording.
+
+Capture and recording hotkeys can be changed in the settings (tray icon → Settings…).
 
 ## Install
 
@@ -60,7 +66,7 @@ Prefer a portable app? The **Run without installing** button runs Kadr straight 
 
 ## Where screenshots go
 
-To the clipboard (PNG with transparency, pastes into messengers and documents) and to `Pictures\Screenshots`, named like `Screenshot 2026-09-26 at 14.32.10.png`. The folder and the format (PNG or JPEG) are in the settings; window shots with a shadow always stay PNG, otherwise they would lose their transparency. Kadr works fully offline and sends nothing anywhere.
+To the clipboard (PNG with transparency, pastes into messengers and documents) and to `Pictures\Screenshots`, named like `Screenshot 2026-09-26 at 14.32.10.png`. The folder and the format (PNG or JPEG) are in the settings; window shots with a shadow always stay PNG, otherwise they would lose their transparency. Videos go to the same folder as `Screen Recording 2026-09-26 at 14.32.10.mp4` (H.264 and AAC, plays everywhere); quality and frame rate are in the settings. Kadr works fully offline and sends nothing anywhere.
 
 ## Build from source
 

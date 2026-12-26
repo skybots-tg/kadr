@@ -177,7 +177,7 @@ namespace Kadr.UI
         readonly List<(Color c, Ellipse ring)> _swatches = new();
         Segmented _sizeSeg, _textSeg, _blurSeg;
 
-        public event Action CopyClicked, SaveClicked, PinClicked, CloseClicked;
+        public event Action CopyClicked, SaveClicked, PinClicked, CloseClicked, RecordClicked;
         /// <summary>Raised when the options strip appears, disappears or changes size.</summary>
         public event Action OptionsChanged;
 
@@ -221,6 +221,9 @@ namespace Kadr.UI
                 var pin = new ToolButton(Icons.Make(Icons.Pin), L.T("Закрепить поверх окон — Ctrl+P", "Pin on top — Ctrl+P"));
                 pin.Click += () => PinClicked?.Invoke();
                 bar.Children.Add(pin);
+                var video = new ToolButton(Icons.Make(Icons.Video), L.T("Записать эту область на видео", "Record this area as a video"));
+                video.Click += () => RecordClicked?.Invoke();
+                bar.Children.Add(video);
             }
             var save = new ToolButton(Icons.Make(Icons.Save), L.T("Сохранить как… — Ctrl+S", "Save as… — Ctrl+S"));
             save.Click += () => SaveClicked?.Invoke();

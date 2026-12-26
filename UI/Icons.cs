@@ -27,6 +27,24 @@ namespace Kadr.UI
         public const string Edit = "M12 20 H20 M15.6 5.4 A2.1 2.1 0 0 1 18.6 8.4 L8 19 L4 20 L5 16 Z";
         public const string Folder = "M3.5 7.5 A2 2 0 0 1 5.5 5.5 H9.5 L11.5 7.5 H18.5 A2 2 0 0 1 20.5 9.5 V16.5 A2 2 0 0 1 18.5 18.5 H5.5 A2 2 0 0 1 3.5 16.5 Z";
 
+        public const string Video = "M5 7 H13.5 A2 2 0 0 1 15.5 9 V15 A2 2 0 0 1 13.5 17 H5 A2 2 0 0 1 3 15 V9 A2 2 0 0 1 5 7 Z M15.5 11 L21 7.8 V16.2 L15.5 13";
+        public const string Mic = "M12 3.5 A3 3 0 0 1 15 6.5 V11.5 A3 3 0 0 1 9 11.5 V6.5 A3 3 0 0 1 12 3.5 Z M5.5 11.3 A6.5 6.5 0 0 0 18.5 11.3 M12 17.8 V20.8";
+        public const string MicOff = Mic + " M4 3.5 L20 20";
+        public const string Speaker = "M4 9.5 H7.5 L12 5.5 V18.5 L7.5 14.5 H4 Z M15.5 9.2 A4 4 0 0 1 15.5 14.8 M18 6.6 A7.6 7.6 0 0 1 18 17.4";
+        public const string SpeakerOff = "M4 9.5 H7.5 L12 5.5 V18.5 L7.5 14.5 H4 Z M15.8 9.6 L20.6 14.4 M20.6 9.6 L15.8 14.4";
+        public const string Timer = "M12 6 A7.3 7.3 0 1 1 11.99 6 Z M12 9.6 V13.4 L14.4 14.8 M9.8 3 H14.2";
+        public const string Pause = "M8.7 6.5 V17.5 M15.3 6.5 V17.5";
+        public const string Play = "M8 5.2 L18.6 12 L8 18.8 Z";
+        public const string Trash = "M5 7 H19 M9.5 7 V5 A1 1 0 0 1 10.5 4 H13.5 A1 1 0 0 1 14.5 5 V7 M6.5 7 L7.3 18.2 A2 2 0 0 0 9.3 20 H14.7 A2 2 0 0 0 16.7 18.2 L17.5 7 M10.2 11 V16 M13.8 11 V16";
+
+        /// <summary>Filled, with slightly rounded corners.</summary>
+        public static FrameworkElement Solid(string data, double size, Brush fill = null)
+        {
+            var box = (Viewbox)Make(data, size, fill, 1.6);
+            ((Path)((Canvas)box.Child).Children[0]).Fill = fill ?? Ink;
+            return box;
+        }
+
         static Brush Frozen(Color c) { var b = new SolidColorBrush(c); b.Freeze(); return b; }
 
         public static FrameworkElement Make(string data, double size = 18, Brush stroke = null, double thickness = 1.7)

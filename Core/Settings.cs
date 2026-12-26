@@ -17,6 +17,18 @@ namespace Kadr.Core
         public int FileFormat { get; set; }
         /// <summary>0 — maximum, 1 — high, 2 — compact.</summary>
         public int JpegQuality { get; set; } = 1;
+        /// <summary>Video: 0 — maximum, 1 — high, 2 — compact.</summary>
+        public int VideoQuality { get; set; } = 1;
+        public int VideoFps { get; set; } = 60;
+        public bool RecordSystemSound { get; set; } = true;
+        public bool RecordMicrophone { get; set; }
+        public bool RecordCountdown { get; set; } = true;
+        public bool RecordCursor { get; set; } = true;
+        public bool RecordClicks { get; set; }
+        /// <summary>The area filmed last, "x,y,width,height" in screen pixels.</summary>
+        public string LastRecordArea { get; set; }
+        /// <summary>The recording hotkey was offered once; after that it is the user's to keep or remove.</summary>
+        public bool RecordHotkeyAdded { get; set; }
         public bool PlaySound { get; set; } = true;
         public bool ShowThumbnail { get; set; } = true;
         public bool ShowMagnifier { get; set; } = true;

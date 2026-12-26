@@ -9,6 +9,7 @@ using System.Windows.Media.Imaging;
 using System.Windows.Threading;
 using Kadr.Capture;
 using Kadr.Core;
+using Kadr.Record;
 using Kadr.UI;
 
 namespace Kadr
@@ -150,12 +151,14 @@ namespace Kadr
         public void Quit()
         {
             Exiting = true;
+            RecordingSession.Current?.StopForExit(20_000);
             Shutdown();
         }
 
         protected override void OnSessionEnding(SessionEndingCancelEventArgs e)
         {
             Exiting = true;
+            RecordingSession.Current?.StopForExit(4_000); // Windows gives a closing program five seconds
             base.OnSessionEnding(e);
         }
 
@@ -236,12 +239,13 @@ namespace Kadr
         /// <summary>Swap and restart only when nothing is on screen, so an update never interrupts work.</summary>
         void TryApplyWhenIdle(Updater.Release r, string path)
         {
-            if (CaptureSession.Current != null || Windows.Count > 0) return;
+            if (CaptureSession.Current != null || RecordingSession.Current != null || Windows.Count > 0) return;
             ApplyUpdate(r, path);
         }
 
         public void ApplyUpdate(Updater.Release r, string path)
         {
+            if (RecordingSession.Current != null) { _pendingUpdate = (r, path); return; } // after the recording
             try
             {
                 Settings.Current.UpdateNotes = Updater.Summary(r.Notes);
@@ -286,17 +290,22 @@ namespace Kadr
             L.Apply(Settings.Current.Language);
             _tray?.Dispose();
             _tray = new Tray(this);
+            _tray.FollowRecording();
             Installer.RefreshRegistration();
         }
 
         public void ApplyHotkeys()
         {
-            _hook?.SetBindings(Settings.Current.Hotkeys.Select(b => (b.Vk, b.Mods, (Action)(b.Action switch
+            var keys = Settings.Current.Hotkeys.Select(b => (b.Vk, b.Mods, (Action)(b.Action switch
             {
                 HotkeyAction.Region => () => StartCapture(false),
                 HotkeyAction.Window => () => StartCapture(true),
+                HotkeyAction.Record => ToggleRecording,
                 _ => CaptureFullScreen,
-            }))));
+            })));
+            // the countdown has no keyboard focus of its own, yet Esc should call it off
+            if (RecordingSession.Current is { CountingDown: true } r) keys = keys.Append((0x1B, Mods.None, () => { if (r.CountingDown) r.Drop(); }));
+            _hook?.SetBindings(keys);
         }
 
         public static void ConfirmUninstall(Window owner)
@@ -309,16 +318,22 @@ namespace Kadr
 
         public void StartCapture(bool windowMode)
         {
-            if (CaptureSession.Current != null)
+            if (CaptureSession.Current is { } open)
             {
-                CaptureSession.Current.SetWindowMode(!CaptureSession.Current.WindowMode);
+                if (open.Record) open.SetRecord(false);
+                else open.SetWindowMode(!open.WindowMode);
                 return;
             }
+            OpenCapture(windowMode, record: false);
+        }
+
+        void OpenCapture(bool windowMode, bool record)
+        {
             try
             {
                 var snap = ScreenCapture.TakeSnapshot();
-                var session = new CaptureSession(snap, HandleResult);
-                session.Show(windowMode);
+                var session = new CaptureSession(snap, HandleResult, BeginRecording);
+                session.Show(windowMode, record);
             }
             catch (Exception ex)
             {
@@ -327,6 +342,86 @@ namespace Kadr
                 CaptureSession.Current?.Cancel();
                 Welcome.ShowNotice(L.T("Снимок не получился", "The shot didn't work"), ex.Message);
             }
+        }
+
+        /// <summary>The recording hotkey: choose what to film, and the same key again finishes the recording.</summary>
+        public void ToggleRecording()
+        {
+            if (RecordingSession.Current is { } r) r.Stop();
+            else if (CaptureSession.Current is { } open) open.SetRecord(!open.Record);
+            else OpenCapture(false, record: true);
+        }
+
+        void BeginRecording(MonitorInfo m, Int32Rect area)
+        {
+            if (RecordingSession.Current != null)
+            {
+                Welcome.ShowNotice(L.T("Запись уже идёт", "Already recording"), L.T("Сначала закончите её, потом можно начать новую.", "Finish it first, then start a new one."));
+                return;
+            }
+            string path = null;
+            try
+            {
+                var s = Settings.Current;
+                Settings.Save();
+                try { path = Output.NewVideoPath(s.Folder); }
+                catch (Exception ex)
+                {
+                    Log(ex);
+                    path = Output.NewVideoPath(Settings.DefaultFolder());
+                    Welcome.ShowNotice(L.T("Папка для снимков недоступна", "The screenshots folder is unavailable"),
+                        L.T("Видео сохранится сюда: ", "The video will be saved here: ") + Path.GetDirectoryName(path));
+                }
+                var session = new RecordingSession(new RecordOptions
+                {
+                    Monitor = m, Area = area, Path = path, Fps = s.VideoFps == 30 ? 30 : 60, Quality = Math.Clamp(s.VideoQuality, 0, 2),
+                    Cursor = s.RecordCursor, SystemSound = s.RecordSystemSound, Microphone = s.RecordMicrophone,
+                }, HandleRecording);
+                bool counting = false;
+                session.Changed += () =>
+                {
+                    _tray?.FollowRecording();
+                    if (session.CountingDown == counting) return;
+                    counting = session.CountingDown;
+                    ApplyHotkeys();
+                };
+                session.Start(s.RecordCountdown);
+            }
+            catch (Exception ex)
+            {
+                Log(ex);
+                if (RecordingSession.Current != null) RecordingSession.Current.Drop();
+                else if (path != null) try { File.Delete(path); } catch (IOException) { }
+                Welcome.ShowNotice(L.T("Запись не началась", "The recording didn't start"), ex.Message);
+            }
+        }
+
+        void HandleRecording(RecordingResult r)
+        {
+            TrimMemorySoon();
+            if (r.Path == null)
+            {
+                Welcome.ShowNotice(L.T("Запись не получилась", "The recording didn't work"), Explain(r.Problem));
+                return;
+            }
+            Output.PlayShutter();
+            if (r.Problem != null) Welcome.ShowNotice(L.T("Запись остановлена, видео сохранено", "The recording was stopped, the video is saved"), Explain(r.Problem));
+            var s = Settings.Current;
+            if (s.CopyToClipboard && !Output.CopyFileToClipboard(r.Path)) Welcome.ClipboardBusy();
+            if (s.ShowThumbnail) new ThumbnailWindow(new CaptureResult { Image = r.FirstFrame, Base = r.FirstFrame, Monitor = r.Monitor, SavedPath = r.Path, VideoPath = r.Path, VideoLength = r.Length }).ShowAnimated();
+        }
+
+        static string Explain(Exception ex) => ex switch
+        {
+            null => "",
+            DllNotFoundException => L.T("В этой версии Windows нет компонентов для видео. Установите «Пакет дополнительных компонентов мультимедиа» в Параметрах.", "This edition of Windows comes without video components. Install the Media Feature Pack in Settings."),
+            _ => ex.Message,
+        };
+
+        public static void PlayVideo(string path)
+        {
+            try { Process.Start(new ProcessStartInfo(path) { UseShellExecute = true }); }
+            catch (Exception ex) { Log(ex); Welcome.ShowNotice(L.T("Не удалось открыть видео", "Couldn't open the video"), ex.Message); }
         }
 
         public void CaptureFullScreen()
@@ -360,7 +455,7 @@ namespace Kadr
                 _trim = new DispatcherTimer(DispatcherPriority.ContextIdle) { Interval = TimeSpan.FromSeconds(3) };
                 _trim.Tick += (_, _) =>
                 {
-                    if (CaptureSession.Current != null) return; // busy: try again on the next tick
+                    if (CaptureSession.Current != null || RecordingSession.Current != null) return; // busy: try again on the next tick
                     _trim.Stop();
                     GC.Collect(2, GCCollectionMode.Aggressive, true, true);
                 };

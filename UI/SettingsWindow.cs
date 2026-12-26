@@ -43,7 +43,7 @@ namespace Kadr.UI
             if (App.AppIconImage != null) head.Children.Add(new Image { Source = App.AppIconImage, Width = 44, Height = 44, Margin = new Thickness(0, 0, 14, 0) });
             var titles = new StackPanel { VerticalAlignment = VerticalAlignment.Center };
             titles.Children.Add(Text(L.AppName, 22, weight: FontWeights.SemiBold));
-            titles.Children.Add(Text(L.T($"Скриншоты как на Mac · версия {Installer.Version}", $"macOS-style screenshots · version {Installer.Version}"), 12.5, dim: true));
+            titles.Children.Add(Text(L.T($"Скриншоты и запись экрана как на Mac · версия {Installer.Version}", $"macOS-style screenshots and screen recording · version {Installer.Version}"), 12.5, dim: true));
             head.Children.Add(titles);
             root.Children.Add(head);
 
@@ -77,6 +77,14 @@ namespace Kadr.UI
                 ToggleRow(L.T("Тень у снимков окон", "Window shot shadow"), L.T("Мягкая тень, как на Mac. Alt+клик — без тени", "Soft macOS-style shadow. Alt+click — no shadow"), s.WindowShadow, v => s.WindowShadow = v),
                 CornersRow(),
                 ToggleRow(L.T("Лупа при выделении", "Magnifier while selecting"), L.T("Увеличение, координаты и цвет пикселя под курсором", "Zoom, coordinates and pixel color under the cursor"), s.ShowMagnifier, v => s.ShowMagnifier = v)));
+
+            root.Children.Add(Section(L.T("Запись видео", "Video recording"), L.T("Файл MP4 в той же папке. Звук компьютера и микрофон включаются на панели перед записью.", "An MP4 file in the same folder. Computer sound and the microphone are switched on the bar before recording.")));
+            root.Children.Add(Card(
+                VideoQualityRow(),
+                VideoFpsRow(),
+                ToggleRow(L.T("Отсчёт перед записью", "Countdown before recording"), L.T("Три секунды, чтобы приготовиться. Щелчок по цифре — начать сразу", "Three seconds to get ready. Click the number to start at once"), s.RecordCountdown, v => s.RecordCountdown = v),
+                ToggleRow(L.T("Показывать курсор", "Show the pointer"), null, s.RecordCursor, v => s.RecordCursor = v),
+                ToggleRow(L.T("Подсвечивать клики", "Highlight clicks"), L.T("Кольцо вокруг курсора при нажатии, видно и на экране, и в видео", "A ring around the pointer on every click, both on the screen and in the video"), s.RecordClicks, v => s.RecordClicks = v)));
 
             root.Children.Add(Section(L.T("Система", "System")));
             var sys = new System.Collections.Generic.List<UIElement>
@@ -241,6 +249,30 @@ namespace Kadr.UI
 
         static TextBlock SegText(string t) => new() { Text = t, FontSize = 12.5, Foreground = Brushes.White };
 
+        static Grid VideoQualityRow()
+        {
+            var s = Settings.Current;
+            var seg = new Segmented(new (FrameworkElement, string)[]
+            {
+                (SegText(L.T("Максимум", "Maximum")), L.T("Для монтажа и мелкого текста в движении, самый крупный файл", "For editing and small moving text, the largest file")),
+                (SegText(L.T("Высокое", "High")), L.T("Чёткая картинка при разумном размере", "Crisp picture at a sensible size")),
+                (SegText(L.T("Компактно", "Compact")), L.T("Чтобы быстро отправить в чат", "Quick to send in a chat")),
+            }, null) { Selected = Math.Clamp(s.VideoQuality, 0, 2) };
+            seg.Picked += i => { seg.Selected = s.VideoQuality = i; Settings.Save(); };
+            return Row(L.T("Качество видео", "Video quality"), L.T("Размер кадра всегда как на экране", "The frame is always as large as on the screen"), seg);
+        }
+
+        static Grid VideoFpsRow()
+        {
+            var s = Settings.Current;
+            var seg = new Segmented(new (FrameworkElement, string)[]
+            {
+                (SegText("30"), L.T("Легче файл, хватает для инструкций", "Smaller file, enough for tutorials")), (SegText("60"), L.T("Плавное движение", "Smooth motion")),
+            }, null) { Selected = s.VideoFps == 30 ? 0 : 1 };
+            seg.Picked += i => { seg.Selected = i; s.VideoFps = i == 0 ? 30 : 60; Settings.Save(); };
+            return Row(L.T("Кадров в секунду", "Frames per second"), null, seg);
+        }
+
         /// <summary>File format, and the JPEG quality under it while JPEG is picked.</summary>
         static StackPanel FormatRows()
         {
@@ -298,12 +330,13 @@ namespace Kadr.UI
         {
             _hotkeyCard.Children.Clear();
             _recordingChip = null;
-            var actions = new[] { HotkeyAction.Region, HotkeyAction.Window, HotkeyAction.FullScreen };
+            var actions = new[] { HotkeyAction.Region, HotkeyAction.Window, HotkeyAction.FullScreen, HotkeyAction.Record };
             string[] subs =
             {
                 L.T("Экран замирает. Пробел — режим окна", "The screen freezes. Space — window mode"),
                 L.T("Сразу выбор окна — снимок с тенью", "Pick a window right away — shot with shadow"),
                 L.T("Монитор под курсором целиком", "The whole monitor under the cursor"),
+                L.T("Область, окно или весь экран. Ещё раз — закончить", "A region, a window or the whole screen. Again to finish"),
             };
             for (int i = 0; i < actions.Length; i++)
             {

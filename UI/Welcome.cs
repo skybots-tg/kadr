@@ -45,6 +45,7 @@ namespace Kadr.UI
             Row(Hotkeys.FirstFor(HotkeyAction.Region) ?? "—", L.T("Снимок области", "Capture region"));
             Row(L.T("Пробел", "Space"), L.T("Режим окна (с тенью)", "Window mode (with shadow)"));
             Row(Hotkeys.FirstFor(HotkeyAction.FullScreen) ?? "—", L.T("Весь экран", "Full screen"));
+            Row(Hotkeys.FirstFor(HotkeyAction.Record) ?? "—", L.T("Запись видео, ещё раз — стоп", "Record video, again to stop"));
             Row("A T B", L.T("Стрелка, текст, размытие…", "Arrow, text, blur…"));
             Row("Enter", L.T("Скопировать и закрыть", "Copy and close"));
             Present(stack, 9);

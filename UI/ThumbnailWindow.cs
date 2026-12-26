@@ -24,7 +24,7 @@ namespace Kadr.UI
         readonly CaptureResult _r;
         readonly DispatcherTimer _timer;
         readonly Grid _card;
-        readonly Grid _hoverLayer;
+        readonly Grid _hoverLayer, _playMark;
         readonly TranslateTransform _tt = new();
         Point _downScreen;
         bool _down, _dragging, _closing;
@@ -76,26 +76,68 @@ namespace Kadr.UI
                 round = room ? Math.Round(16 * k) : 10;
             }
             _hoverLayer.Children.Add(new Border { CornerRadius = new CornerRadius(round), Background = new SolidColorBrush(Color.FromArgb(70, 0, 0, 0)) });
+            bool video = r.VideoPath != null;
             var center = new StackPanel { Orientation = Orientation.Vertical, HorizontalAlignment = HorizontalAlignment.Center, VerticalAlignment = VerticalAlignment.Center };
-            center.Children.Add(Chip(L.T("Изменить", "Edit"), Icons.Edit, () => OpenEditor()));
-            center.Children.Add(Chip(L.T("Копировать", "Copy"), Icons.Copy, () => { if (Output.CopyToClipboard(_r.Image)) Flash(L.T("Скопировано", "Copied")); else Welcome.ClipboardBusy(); }));
+            center.Children.Add(video
+                ? Chip(L.T("Смотреть", "Play"), Icons.Play, OpenVideo)
+                : Chip(L.T("Изменить", "Edit"), Icons.Edit, () => OpenEditor()));
+            center.Children.Add(Chip(L.T("Копировать", "Copy"), Icons.Copy, () => { if (video ? Output.CopyFileToClipboard(_r.VideoPath) : Output.CopyToClipboard(_r.Image)) Flash(L.T("Скопировано", "Copied")); else Welcome.ClipboardBusy(); }));
             _hoverLayer.Children.Add(center);
             _hoverLayer.Children.Add(Round(Icons.Close, HorizontalAlignment.Left, VerticalAlignment.Top, L.T("Закрыть", "Close"), () => Dismiss(true)));
-            _hoverLayer.Children.Add(Round(Icons.Pin, HorizontalAlignment.Right, VerticalAlignment.Top, L.T("Закрепить", "Pin"), () => { App.PinImage(_r.Image, null); Dismiss(false); }));
+            _hoverLayer.Children.Add(video
+                ? Round(Icons.Trash, HorizontalAlignment.Right, VerticalAlignment.Top, L.T("Удалить в корзину", "Move to the Recycle Bin"), DeleteVideo)
+                : Round(Icons.Pin, HorizontalAlignment.Right, VerticalAlignment.Top, L.T("Закрепить", "Pin"), () => { App.PinImage(_r.Image, null); Dismiss(false); }));
             _hoverLayer.Children.Add(Round(Icons.Folder, HorizontalAlignment.Right, VerticalAlignment.Bottom, L.T("Показать в папке", "Show in folder"), () => { App.RevealInExplorer(EnsureFile()); Dismiss(false); }));
+            if (video)
+            {
+                _playMark = PlayMark(r.VideoLength);
+                _card.Children.Add(_playMark);
+            }
             _card.Children.Add(_hoverLayer);
 
             Content = new Border { Padding = new Thickness(Pad), Child = _card, Background = Brushes.Transparent };
 
-            _card.MouseEnter += (_, _) => { _timer.Stop(); _hoverLayer.BeginAnimation(OpacityProperty, new DoubleAnimation(1, TimeSpan.FromMilliseconds(120))); };
-            _card.MouseLeave += (_, _) => { if (!_down && !_closing) _timer.Start(); _hoverLayer.BeginAnimation(OpacityProperty, new DoubleAnimation(0, TimeSpan.FromMilliseconds(160))); };
+            _card.MouseEnter += (_, _) => { _timer.Stop(); _hoverLayer.BeginAnimation(OpacityProperty, new DoubleAnimation(1, TimeSpan.FromMilliseconds(120))); _playMark?.BeginAnimation(OpacityProperty, new DoubleAnimation(0, TimeSpan.FromMilliseconds(120))); };
+            _card.MouseLeave += (_, _) => { if (!_down && !_closing) _timer.Start(); _hoverLayer.BeginAnimation(OpacityProperty, new DoubleAnimation(0, TimeSpan.FromMilliseconds(160))); _playMark?.BeginAnimation(OpacityProperty, new DoubleAnimation(1, TimeSpan.FromMilliseconds(160))); };
             _card.MouseLeftButtonDown += OnDown;
             _card.MouseMove += OnMove;
             _card.MouseLeftButtonUp += OnUp;
             _card.LostMouseCapture += (_, _) => CancelPress(); // Alt+Tab, an admin prompt: no button-up will come
 
-            _timer = new DispatcherTimer { Interval = TimeSpan.FromSeconds(6) };
+            _timer = new DispatcherTimer { Interval = TimeSpan.FromSeconds(video ? 10 : 6) };
             _timer.Tick += (_, _) => { _timer.Stop(); Dismiss(true); };
+        }
+
+        /// <summary>What tells a video from a picture: a play triangle and how long it is.</summary>
+        static Grid PlayMark(TimeSpan length)
+        {
+            var g = new Grid { IsHitTestVisible = false };
+            var play = Icons.Solid(Icons.Play, 20, Brushes.White);
+            play.Margin = new Thickness(3, 0, 0, 0); // a triangle looks centred a little to the right
+            g.Children.Add(new Border
+            {
+                Width = 44, Height = 44, CornerRadius = new CornerRadius(22), Background = new SolidColorBrush(Color.FromArgb(190, 30, 30, 34)), Child = play,
+                BorderBrush = new SolidColorBrush(Color.FromArgb(70, 255, 255, 255)), BorderThickness = new Thickness(1), HorizontalAlignment = HorizontalAlignment.Center, VerticalAlignment = VerticalAlignment.Center,
+            });
+            g.Children.Add(new Border
+            {
+                CornerRadius = new CornerRadius(5), Background = new SolidColorBrush(Color.FromArgb(190, 30, 30, 34)), Padding = new Thickness(6, 1, 6, 2), Margin = new Thickness(8), HorizontalAlignment = HorizontalAlignment.Left, VerticalAlignment = VerticalAlignment.Bottom,
+                Child = new TextBlock { Text = RecordingBar.Format(length), Foreground = Brushes.White, FontSize = 11.5, FontWeight = FontWeights.SemiBold, FontFamily = KFonts.Family, Padding = new Thickness(0, 0, 1, 0) },
+            });
+            return g;
+        }
+
+        void OpenVideo()
+        {
+            Dismiss(false);
+            App.PlayVideo(_r.VideoPath);
+        }
+
+        void DeleteVideo()
+        {
+            Dismiss(true);
+            try { Microsoft.VisualBasic.FileIO.FileSystem.DeleteFile(_r.VideoPath, Microsoft.VisualBasic.FileIO.UIOption.OnlyErrorDialogs, Microsoft.VisualBasic.FileIO.RecycleOption.SendToRecycleBin); }
+            catch (Exception ex) { App.Log(ex); Welcome.ShowNotice(L.T("Не удалось удалить видео", "Couldn't delete the video"), ex.Message); }
         }
 
         /// <summary>How far the opaque window is from the picture's edges, in on-screen units.</summary>
@@ -162,6 +204,7 @@ namespace Kadr.UI
 
         string EnsureFile()
         {
+            if (_r.VideoPath != null) return _r.VideoPath;
             if (_r.SavedPath == null || !System.IO.File.Exists(_r.SavedPath)) _r.SavedPath = Output.SaveTemp(_r.Image);
             return _r.SavedPath;
         }
@@ -229,7 +272,7 @@ namespace Kadr.UI
                     _card.ReleaseMouseCapture();
                     var data = new DataObject();
                     data.SetFileDropList(new System.Collections.Specialized.StringCollection { EnsureFile() });
-                    data.SetImage(_r.Image.FlattenOn(Colors.White));
+                    if (_r.VideoPath == null) data.SetImage(_r.Image.FlattenOn(Colors.White));
                     Opacity = 0.5;
                     var dropped = DragDropEffects.None;
                     try { dropped = DragDrop.DoDragDrop(_card, data, DragDropEffects.Copy | DragDropEffects.Move); } catch (Exception ex) { App.Log(ex); }
@@ -253,7 +296,7 @@ namespace Kadr.UI
                 EndSwipe();
                 return;
             }
-            OpenEditor();
+            if (_r.VideoPath != null) OpenVideo(); else OpenEditor();
         }
 
         void EndSwipe()
@@ -366,10 +409,7 @@ namespace Kadr.UI
             var hwnd = new WindowInteropHelper(this).Handle;
             Native.HideFromCapture(this); // like on a Mac, the preview never gets into the next shot
             long ex = Native.GetExStyle(hwnd);
-            SetWindowLongPtr(hwnd, Native.GWL_EXSTYLE, new IntPtr(ex | Native.WS_EX_NOACTIVATE | Native.WS_EX_TOOLWINDOW));
+            Native.SetWindowLongPtr(hwnd, Native.GWL_EXSTYLE, new IntPtr(ex | Native.WS_EX_NOACTIVATE | Native.WS_EX_TOOLWINDOW));
         }
-
-        [System.Runtime.InteropServices.DllImport("user32.dll", EntryPoint = "SetWindowLongPtrW")]
-        static extern IntPtr SetWindowLongPtr(IntPtr hwnd, int index, IntPtr value);
     }
 }

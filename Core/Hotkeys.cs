@@ -5,7 +5,7 @@ using System.Windows.Input;
 
 namespace Kadr.Core
 {
-    public enum HotkeyAction { Region, Window, FullScreen }
+    public enum HotkeyAction { Region, Window, FullScreen, Record }
 
     public sealed class HotkeyBinding
     {
@@ -29,12 +29,14 @@ namespace Kadr.Core
             new(HotkeyAction.Window, 0x35, Mods.Ctrl | Mods.Shift),
             new(HotkeyAction.FullScreen, 0x2C, Mods.Shift),
             new(HotkeyAction.FullScreen, 0x33, Mods.Ctrl | Mods.Shift),
+            new(HotkeyAction.Record, 0x36, Mods.Ctrl | Mods.Shift),
         };
 
         public static string Title(HotkeyAction a) => a switch
         {
             HotkeyAction.Region => L.T("Снимок области", "Capture region"),
             HotkeyAction.Window => L.T("Снимок окна", "Capture window"),
+            HotkeyAction.Record => L.T("Запись видео", "Record video"),
             _ => L.T("Весь экран", "Full screen"),
         };
 
@@ -92,6 +94,11 @@ namespace Kadr.Core
         {
             if (s.Hotkeys == null || s.Hotkeys.Count == 0 && !s.HotkeysCustomized) s.Hotkeys = Defaults();
             s.Hotkeys = s.Hotkeys.Where(b => b != null && b.Vk > 0 && !IsModifier(b.Vk)).ToList();
+            if (s.RecordHotkeyAdded) return;
+            // settings from before there was recording: its shortcut joins the user's own, unless the keys are taken
+            s.RecordHotkeyAdded = true;
+            var record = Defaults().Find(b => b.Action == HotkeyAction.Record);
+            if (!s.Hotkeys.Any(b => b.Action == HotkeyAction.Record || b.SameKeys(record))) s.Hotkeys.Add(record);
         }
     }
 }

@@ -19,6 +19,8 @@ namespace Kadr.Capture
         public FinishAction Action = FinishAction.Copy;
         public string SavedPath;
         public Int32Rect ScreenRect;             // where it was on screen (for pinning in place)
+        public string VideoPath;                 // a finished recording: Image is its first frame
+        public TimeSpan VideoLength;
     }
 
     /// <summary>One capture: a frozen snapshot plus an overlay per monitor.</summary>
@@ -28,23 +30,28 @@ namespace Kadr.Capture
         readonly List<OverlayWindow> _overlays = new();
         internal IReadOnlyList<OverlayWindow> Overlays => _overlays;
         readonly Action<CaptureResult> _done;
+        readonly Action<MonitorInfo, Int32Rect> _record;
         readonly IntPtr _previous = Native.GetForegroundWindow(); // where the user was: focus goes back there
         bool _closed;
 
         public bool WindowMode { get; private set; }
+        /// <summary>Choosing an area to film instead of a picture to take.</summary>
+        public bool Record { get; private set; }
         public OverlayWindow Active { get; private set; }
         public static CaptureSession Current { get; private set; }
 
-        public CaptureSession(ScreenSnapshot snap, Action<CaptureResult> done)
+        public CaptureSession(ScreenSnapshot snap, Action<CaptureResult> done, Action<MonitorInfo, Int32Rect> record = null)
         {
             Snapshot = snap;
             _done = done;
+            _record = record;
         }
 
-        public void Show(bool startInWindowMode = false)
+        public void Show(bool startInWindowMode = false, bool record = false)
         {
             Current = this;
             WindowMode = startInWindowMode;
+            Record = record;
             var cursorMon = ScreenCapture.MonitorUnderCursor(Snapshot.Monitors);
             foreach (var m in Snapshot.Monitors)
             {
@@ -60,6 +67,40 @@ namespace Kadr.Capture
         {
             WindowMode = on;
             foreach (var o in _overlays) o.OnModeChanged();
+        }
+
+        /// <summary>Picture or video: an area already selected stays.</summary>
+        public void SetRecord(bool on)
+        {
+            if (on == Record) return;
+            Record = on;
+            WindowMode = false;
+            foreach (var o in _overlays) o.OnRecordChanged();
+        }
+
+        /// <summary>The area filmed last, if it still fits on one of the screens.</summary>
+        public (OverlayWindow overlay, Int32Rect area)? LastArea()
+        {
+            try
+            {
+                if (Settings.Current.LastRecordArea is not { Length: > 0 } text) return null;
+                var a = Int32Rect.Parse(text);
+                foreach (var o in _overlays)
+                {
+                    var b = o.Monitor.Bounds;
+                    if (a.HasArea && a.X >= b.X && a.Y >= b.Y && a.X + a.Width <= b.X + b.Width && a.Y + a.Height <= b.Y + b.Height) return (o, a);
+                }
+            }
+            catch (FormatException) { }
+            return null;
+        }
+
+        /// <summary>Clear the overlays away and film this part of the screen.</summary>
+        public void StartRecording(MonitorInfo m, Int32Rect area)
+        {
+            Settings.Current.LastRecordArea = area.ToString(System.Globalization.CultureInfo.InvariantCulture);
+            Close();
+            _record?.Invoke(m, area);
         }
 
         public void BeginSelection(OverlayWindow o)

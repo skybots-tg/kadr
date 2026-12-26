@@ -14,6 +14,7 @@ using System.Windows.Threading;
 using Kadr.Capture;
 using Kadr.Core;
 using Kadr.Editor;
+using Kadr.Record;
 using Kadr.UI;
 
 namespace Kadr.Tests
@@ -59,6 +60,8 @@ namespace Kadr.Tests
         {
             Console.OutputEncoding = System.Text.Encoding.UTF8;
             if (args.Contains("--two-windows")) return HostTwoWindows();
+            if (args.Length > 0 && args[0] == "--film") return Film(args);
+            if (args.Length > 2 && args[0] == "--session") { Hotkeys.Normalize(Settings.Current); _ = new System.Windows.Application { ShutdownMode = ShutdownMode.OnExplicitShutdown }; FilmOwnWindow(args[1], int.Parse(args[2]), args.Contains("pause"), args.Contains("cover")); return 0; }
             _out = args.Length > 0 && !args[0].StartsWith("--") ? args[0] : Path.Combine(Path.GetTempPath(), "KadrTests");
             Directory.CreateDirectory(_out);
             int only = Array.IndexOf(args, "--group");
@@ -93,15 +96,18 @@ namespace Kadr.Tests
             ["column"] = new (string, Action)[] { ("Preview column", PreviewColumn) },
             ["cards"] = new (string, Action)[] { ("Preview cards", PreviewLooks) },
             ["overlay"] = new (string, Action)[] { ("Overlay", Overlay) },
+            ["video"] = new (string, Action)[] { ("Recording clock", ClockRules), ("Recording sound", SoundRules), ("Recording places", PlaceRules), ("Recording windows", RecordLooks) },
+            ["video-area"] = new (string, Action)[] { ("Choosing what to film", RecordOverlay) },
             ["windows"] = new (string, Action)[] { ("Window shot", WindowShot), ("Windows and menus", Looks) },
             ["screen"] = new (string, Action)[] { ("Visible desktop", Desktop), ("Keyboard hook", Hook) },
+            ["film"] = new (string, Action)[] { ("Live recording", LiveRecording), ("From countdown to preview", LiveApp) },
             ["focus"] = new (string, Action)[] { ("Focus", Focus) },
         };
 
         static int RunGroups(bool screen)
         {
             var clock = System.Diagnostics.Stopwatch.StartNew();
-            var runs = Groups.Keys.Where(g => g is not ("screen" or "focus") || screen).Select(g =>
+            var runs = Groups.Keys.Where(g => g is not ("screen" or "focus" or "film") || screen).Select(g =>
             {
                 var i = new System.Diagnostics.ProcessStartInfo(Environment.ProcessPath) { RedirectStandardOutput = true, UseShellExecute = false, StandardOutputEncoding = System.Text.Encoding.UTF8 };
                 foreach (var a in new[] { Path.GetFullPath(_out), "--group", g }) i.ArgumentList.Add(a);
@@ -366,6 +372,303 @@ namespace Kadr.Tests
             }
         }
 
+        const long Sec = 10_000_000;
+
+        static void ClockRules()
+        {
+            var c = new RecordClock();
+            Check("nothing before the start", c.LengthAt(5 * Sec) == 0 && c.Place(5 * Sec) == null && !c.Running);
+            c.Start(10 * Sec); c.Pause(14 * Sec);
+            Check("a pause stops the time", c.LengthAt(20 * Sec) == 4 * Sec && c.Place(15 * Sec) == null && !c.Running);
+            c.Start(20 * Sec);
+            Check("and it goes on where it stopped", c.LengthAt(21 * Sec) == 5 * Sec && c.Place(21 * Sec) == 5 * Sec);
+            Check("late sound still finds its place before the pause", c.Place(13 * Sec) == 3 * Sec && c.Place(9 * Sec) == null);
+        }
+
+        static void SoundRules()
+        {
+            float[] Tone(int n, float v) => Enumerable.Repeat(v, n * 2).ToArray();
+            float[] Mix(SoundLane l, long from, int n) { var m = new float[n * 2]; l.Take(from, m); return m; }
+
+            var a = new SoundLane();
+            a.Put(1000, Tone(480, 0.5f)); a.Put(1481, Tone(480, 0.5f)); // the second one a sample late: just clock noise
+            var got = Mix(a, 0, 3000);
+            Check("packets join without a gap", Enumerable.Range(1000, 960).All(i => got[i * 2] == 0.5f) && got[999 * 2] == 0 && got[1960 * 2] == 0);
+            Check("taken sound isn't played twice", Mix(a, 3000, 3000).All(v => v == 0));
+
+            var b = new SoundLane();
+            b.Put(0, Tone(480, 0.5f)); b.Put(20000, Tone(480, 0.25f));
+            got = Mix(b, 0, 24000);
+            Check("sound after a silence lands where it was heard", got[19999 * 2] == 0 && got[20000 * 2] == 0.25f && got[1000 * 2] == 0);
+
+            // a sound card running 0.05 % fast for ten minutes: the drift must stay below what the eye notices
+            var d = new SoundLane();
+            long at = 0, taken = 0; double worst = 0;
+            for (int i = 0; i < 60_000; i++)
+            {
+                double real = i * 480 / 1.0005;
+                d.Put((long)real, Tone(480, 0.1f));
+                at = (long)Get(d, "_next");
+                worst = Math.Max(worst, Math.Abs(at - (real + 480)));
+                if (at - taken > 9600) { Mix(d, taken, 4800); taken += 4800; }
+            }
+            Check("a sound card with its own clock doesn't drift away", worst < 48 * 5, $"{worst / 48:F1} ms at most");
+            Check("loud sounds bend instead of wrapping", SoundLane.ToPcm(1.9f) is > 32000 and <= 32767 && SoundLane.ToPcm(-1.9f) is < -32000 and >= -32767 && Math.Abs(SoundLane.ToPcm(0.5f) - 16384) <= 1);
+        }
+
+        static void PlaceRules()
+        {
+            var mon = new Int32Rect(0, 0, 2560, 1440);
+            Check("the whole screen is filmed as it is", ScreenRecorder.Fit(mon, mon) == mon);
+            Check("odd edges become even", ScreenRecorder.Fit(new Int32Rect(11, 13, 801, 601), mon) == new Int32Rect(11, 13, 800, 600));
+            var t = ScreenRecorder.Fit(new Int32Rect(2550, 1435, 8, 4), mon);
+            Check("a tiny area grows and stays on the screen", t.Width == 64 && t.Height == 64 && t.X + t.Width <= 2560 && t.Y + t.Height <= 1440, $"{t}");
+            Check("a second screen to the left works too", ScreenRecorder.Fit(new Int32Rect(-1920, 0, 1920, 1080), new Int32Rect(-1920, 0, 1920, 1080)).X == -1920);
+            Check("5K and ultrawide are scaled to what H.264 takes", VideoWriter.FrameSize(5120, 2880) == (4096, 2304) && VideoWriter.FrameSize(5120, 1440) == (4096, 1152) && VideoWriter.FrameSize(3840, 2160) == (3840, 2160));
+
+            var work = new Int32Rect(0, 0, 2560, 1380);
+            var (_, y, over) = RecordingBar.PlaceFor(new Int32Rect(300, 300, 800, 600), work, 200, 40, 14);
+            Check("the bar goes under the area", y == 914 && !over);
+            (_, y, over) = RecordingBar.PlaceFor(new Int32Rect(300, 700, 800, 680), work, 200, 40, 14);
+            Check("above it when there is no room below", y == 646 && !over);
+            (_, y, over) = RecordingBar.PlaceFor(new Int32Rect(0, 0, 2560, 1440), work, 200, 40, 14);
+            Check("and above the taskbar over a full screen", y == 1326 && over);
+
+            var s = new Settings { Hotkeys = new() { new(HotkeyAction.Region, 0x71, Mods.None) }, HotkeysCustomized = true };
+            Hotkeys.Normalize(s);
+            Check("old settings get the recording shortcut, own keys stay", s.Hotkeys.Count == 2 && s.Hotkeys[0].Vk == 0x71 && s.Hotkeys[1].Action == HotkeyAction.Record);
+            s.Hotkeys.RemoveAt(1); Hotkeys.Normalize(s);
+            Check("removed once, it stays removed", s.Hotkeys.Count == 1);
+            s = new Settings { Hotkeys = new() { new(HotkeyAction.Window, 0x36, Mods.Ctrl | Mods.Shift) }, HotkeysCustomized = true };
+            Hotkeys.Normalize(s);
+            Check("keys already in use aren't taken over", s.Hotkeys.Count == 1);
+        }
+
+        static void RecordLooks()
+        {
+            Off.Scale = _scale;
+            foreach (var lang in new[] { "ru", "en" })
+            {
+                L.Apply(lang);
+                var bar = new RecordingBar(true, "Ctrl+Shift+6");
+                bar.ShowBy(new Int32Rect(-4600, 100, 600, 400), Off);
+                bar.Live = true; bar.ShowTime(TimeSpan.FromSeconds(754)); bar.ShowMic(0.3f, false, false); Pump(150);
+                Save(bar, $"rec_bar_{lang}");
+                bar.ShowPaused(true); bar.ShowMic(0, true, false); Pump(80);
+                Save(bar, $"rec_bar_{lang}_paused");
+                int dropped = 0; bar.DropClicked += () => dropped++;
+                Call(bar, "AskDrop"); Pump(80);
+                Save(bar, $"rec_bar_{lang}_sure");
+                Check($"deleting asks first ({lang})", dropped == 0);
+                Call(bar, "AskDrop");
+                Check($"and deletes on the second click ({lang})", dropped == 1);
+                bar.ShowSaving(); Pump(80);
+                Save(bar, $"rec_bar_{lang}_saving");
+                bar.Close();
+            }
+            L.Apply("ru");
+            var count = new CountdownWindow();
+            count.ShowOver(new Int32Rect(-4600, 100, 600, 400), _scale); Pump(400);
+            Save(count, "rec_count");
+            count.CallOff();
+            var frame = new RecordingFrame();
+            frame.ShowAround(new Int32Rect(-4600, 100, 300, 200), _scale); Pump(100);
+            var r = Rc(frame);
+            int thick = Math.Max(2, (int)Math.Round(2 * _scale));
+            Check("the outline stays outside the filmed pixels", r.Left == -4600 - thick && r.Top == 100 - thick && r.Width == 300 + 2 * thick && r.Height == 200 + 2 * thick);
+            frame.Close();
+
+            var img = Checker(1200, 700, _scale);
+            var t = new ThumbnailWindow(new CaptureResult { Image = img, Base = img, Monitor = Off, VideoPath = "x.mp4", VideoLength = TimeSpan.FromSeconds(83) });
+            t.ShowAnimated(); Pump(500);
+            Save(t, "rec_thumb");
+            var hover = (Grid)Get(t, "_hoverLayer"); hover.BeginAnimation(UIElement.OpacityProperty, null); hover.Opacity = 1;
+            var mark = (Grid)Get(t, "_playMark"); mark.BeginAnimation(UIElement.OpacityProperty, null); mark.Opacity = 0; Pump(80);
+            Save(t, "rec_thumb_hover");
+            t.Dismiss(false);
+
+            foreach (int size in new[] { 16, 20, 32 })
+                using (var icon = (System.Drawing.Icon)typeof(Tray).GetMethod("StopIcon", F).Invoke(null, new object[] { size }))
+                using (var b = icon.ToBitmap()) b.Save(Path.Combine(_out, $"rec_tray_{size}.png"));
+        }
+
+        static void RecordOverlay()
+        {
+            string desk = Path.Combine(_out, "..", "desk.png");
+            var img = File.Exists(desk)
+                ? PixelImage.FromBitmap(BitmapDecoder.Create(new Uri(Path.GetFullPath(desk)), BitmapCreateOptions.None, BitmapCacheOption.OnLoad).Frames[0], _scale)
+                : Checker(2560, 1440, _scale);
+            var mon = new MonitorInfo { Bounds = new Int32Rect(-6000, 0, img.Width, img.Height), WorkArea = new Int32Rect(-6000, 0, img.Width, img.Height), Scale = _scale };
+            var snap = new ScreenSnapshot { Image = img, VirtualBounds = mon.Bounds, Monitors = new() { mon }, Windows = new() };
+            (MonitorInfo m, Int32Rect a) asked = default;
+            (CaptureSession, OverlayWindow) Open(bool record)
+            {
+                var session = new CaptureSession(snap, _ => { }, (m, a) => asked = (m, a));
+                Set(session, "<Record>k__BackingField", record);
+                var ov = new OverlayWindow(session, mon, img) { ShowActivated = false };
+                ((List<OverlayWindow>)Get(session, "_overlays")).Add(ov);
+                ov.Show(); Pump(150);
+                return (session, ov);
+            }
+            void Picture(OverlayWindow w, string name) { Pump(450); File.WriteAllBytes(Path.Combine(_out, name + ".png"), Print(w).img.Png); }
+
+            Settings.Current.LastRecordArea = null;
+            var (s, o) = Open(true);
+            Check("no last area the first time", s.LastArea() == null);
+            Call(o, "ShowHint");
+            Picture(o, "rec_overlay_hint");
+            o.SelectArea(new Rect(333, 251, 1201, 703));
+            Picture(o, "rec_overlay_area");
+            Check("the bar for video replaces the markup tools", ((RecordPanel)Get(o, "_record")).Panel.IsVisible && !((Kadr.UI.Toolbar)Get(o, "_toolbar")).Main.IsVisible);
+            Call(o, "StartRecording");
+            Check("the selected area goes to the recorder", asked.m == mon && asked.a == new Int32Rect(-6000 + 333, 251, 1201, 703), $"{asked.a}");
+
+            (s, o) = Open(true);
+            Check("the last area is remembered", s.LastArea() is var (lo, la) && lo == o && la == asked.a);
+            o.SelectArea(new Rect(0, 0, img.Width, img.Height));
+            Picture(o, "rec_overlay_full");
+            s.Cancel();
+
+            (s, o) = Open(false);
+            o.PromoEditing(new Rect(400, 300, 900, 500), new List<Annotation> { new ArrowAnnotation { Start = new Point(400, 300), End = new Point(600, 400), Color = AnnotationSurface.Palette[0], SizeLevel = 1 } }, Tool.Arrow);
+            Picture(o, "rec_overlay_before");
+            s.SetRecord(true); Pump(50);
+            Check("switching to video keeps the area and drops the marks", ((AnnotationSurface)Get(o, "_surface")).Items.Count == 0 && ((RecordPanel)Get(o, "_record")).Panel.IsVisible && (Rect)Get(o, "_sel") == new Rect(400, 300, 900, 500));
+            s.SetRecord(false); Pump(50);
+            Check("and back again", Get(o, "_record") == null && ((Kadr.UI.Toolbar)Get(o, "_toolbar")).Main.IsVisible);
+            s.Cancel();
+            Settings.Current.LastRecordArea = "nonsense";
+            (s, o) = Open(true);
+            Check("a damaged setting is no obstacle", s.LastArea() == null);
+            s.Cancel();
+        }
+
+        /// <summary>
+        /// A small window of our own in the corner of the real screen, filmed the way the app does it. Once a second its
+        /// middle flashes white together with a beep too quiet to hear, which shows how picture and sound line up.
+        /// </summary>
+        static (RecordingResult r, List<double> flashes) FilmOwnWindow(string path, int seconds, bool pause, bool cover)
+        {
+            var mon = ScreenCapture.GetMonitors().First(m => m.Primary);
+            var area = new Int32Rect(mon.WorkArea.X + 80, mon.WorkArea.Y + 80, 480, 320);
+            var middle = new Border { Width = 100, Height = 80, Background = Brushes.Black, HorizontalAlignment = HorizontalAlignment.Center, VerticalAlignment = VerticalAlignment.Center };
+            var g = new Grid();
+            g.ColumnDefinitions.Add(new ColumnDefinition()); g.ColumnDefinitions.Add(new ColumnDefinition());
+            g.RowDefinitions.Add(new RowDefinition()); g.RowDefinitions.Add(new RowDefinition());
+            for (int i = 0; i < 4; i++)
+            {
+                var q = new Border { Background = new SolidColorBrush(LiveColors[i]) };
+                Grid.SetColumn(q, i % 2); Grid.SetRow(q, i / 2); g.Children.Add(q);
+            }
+            var w = new FloatingWindow(transparent: false, clickThrough: true, filmed: true) { Content = new Grid { Children = { g, middle } } };
+            w.Show();
+            int square = 1; Native.DwmSetWindowAttribute(w.Handle, Native.DWMWA_WINDOW_CORNER_PREFERENCE, ref square, 4);
+            w.MoveTo(area.X, area.Y, area.Width, area.Height);
+            Pump(200);
+
+            using var beep = new System.Media.SoundPlayer(new MemoryStream(Beep(0.1, 1000, 0.004)));
+            beep.Load();
+            var flashes = new List<double>();
+            RecordingResult result = null;
+            var s = new RecordingSession(new RecordOptions { Monitor = mon, Area = area, Path = path, Fps = 60, Quality = 1, Cursor = false, SystemSound = true }, r => result = r);
+            s.Start(countdown: false);
+            for (int i = 0; i < 300 && !s.Filming; i++) Pump(20);
+            var bar = (RecordingBar)Get(s, "_bar");
+            if (cover && bar != null) bar.MoveTo(area.X + 20, area.Y + 20);
+            double nextFlash = 0.5;
+            while (s.Filming && s.Elapsed.TotalSeconds < seconds)
+            {
+                if (s.Elapsed.TotalSeconds >= nextFlash)
+                {
+                    nextFlash += 1;
+                    middle.Background = Brushes.White; beep.Play();
+                    flashes.Add(s.Elapsed.TotalSeconds);
+                    Pump(100);
+                    middle.Background = Brushes.Black;
+                    if (pause) { pause = false; Pump(200); Call(s, "TogglePause"); Pump(1200); Call(s, "TogglePause"); }
+                }
+                Pump(5);
+            }
+            s.Stop();
+            for (int i = 0; i < 500 && result == null; i++) Pump(20);
+            w.Close();
+            Console.WriteLine($"        filmed {result?.Length.TotalSeconds:F2} s, {flashes.Count} flashes, problem: {result?.Problem?.Message ?? "none"}");
+            return (result, flashes);
+        }
+
+        static readonly Color[] LiveColors = { Color.FromRgb(220, 40, 40), Color.FromRgb(40, 180, 60), Color.FromRgb(40, 80, 220), Color.FromRgb(240, 240, 240) };
+
+        static byte[] Beep(double seconds, double hz, double loud)
+        {
+            int n = (int)(48000 * seconds);
+            var ms = new MemoryStream();
+            var b = new BinaryWriter(ms);
+            b.Write("RIFF"u8); b.Write(36 + n * 2); b.Write("WAVEfmt "u8); b.Write(16); b.Write((short)1); b.Write((short)1); b.Write(48000); b.Write(96000); b.Write((short)2); b.Write((short)16); b.Write("data"u8); b.Write(n * 2);
+            for (int i = 0; i < n; i++) b.Write((short)(Math.Sin(i * hz * 2 * Math.PI / 48000) * loud * 32767));
+            return ms.ToArray();
+        }
+
+        static void LiveRecording()
+        {
+            string path = Path.Combine(_out, "live.mp4");
+            var (r, _) = FilmOwnWindow(path, 3, pause: true, cover: true);
+            Check("a recording ends in a file", r?.Path == path && r.Problem == null && new FileInfo(path).Length > 10_000);
+            Check("the pause isn't in it", r.Length.TotalSeconds is > 2.9 and < 3.3, $"{r.Length.TotalSeconds:F2} s");
+            Check("nothing is left on the screen", RecordingSession.Current == null && !System.Windows.Application.Current.Windows.OfType<FloatingWindow>().Any());
+            var f = r.FirstFrame;
+            bool Is(int x, int y, Color c)
+            {
+                int i = (y * f.Width + x) * 4;
+                return Math.Abs(f.Pixels[i] - c.B) < 8 && Math.Abs(f.Pixels[i + 1] - c.G) < 8 && Math.Abs(f.Pixels[i + 2] - c.R) < 8;
+            }
+            Check("the first frame has the right size and colours", f.Width == 480 && f.Height == 320 && Is(30, 30, LiveColors[0]) && Is(450, 30, LiveColors[1]) && Is(30, 290, LiveColors[2]) && Is(450, 290, LiveColors[3]));
+        }
+
+        static void LiveApp()
+        {
+            var app = App.Instance;
+            var s = Settings.Current;
+            s.Folder = Path.Combine(_out, "film"); s.CopyToClipboard = s.PlaySound = false; s.RecordCountdown = true; // the user's clipboard stays theirs
+            if (Directory.Exists(s.Folder)) Directory.Delete(s.Folder, true);
+            var mon = ScreenCapture.GetMonitors().First(m => m.Primary);
+            var area = new Int32Rect(mon.WorkArea.X + 80, mon.WorkArea.Y + 80, 301, 201);
+            string[] Files() => Directory.Exists(s.Folder) ? Directory.GetFiles(s.Folder) : Array.Empty<string>();
+            void Wait(Func<bool> until, int ms = 6000) { for (int i = 0; i < ms / 20 && !until(); i++) Pump(20); }
+
+            Call(app, "BeginRecording", mon, area); Pump(500);
+            Check("a countdown comes first", RecordingSession.Current is { CountingDown: true, Filming: false } && app.Windows.OfType<CountdownWindow>().Any() && app.Windows.OfType<RecordingBar>().Any());
+            app.ToggleRecording();
+            Wait(() => RecordingSession.Current == null);
+            Check("the shortcut calls the countdown off without a trace", RecordingSession.Current == null && Files().Length == 0 && !app.Windows.OfType<FloatingWindow>().Any());
+
+            Call(app, "BeginRecording", mon, area); Pump(100);
+            Call(app.Windows.OfType<CountdownWindow>().Single(), "Finish"); // a click on the number
+            Wait(() => RecordingSession.Current.Filming);
+            Pump(700);
+            Check("a click on the number starts at once", RecordingSession.Current.Filming && RecordingSession.Current.Elapsed.TotalSeconds is > 0.4 and < 1.5);
+            app.ApplyUpdate(null, "none");
+            Check("an update waits for the end of the recording", RecordingSession.Current.Filming && Get(app, "_pendingUpdate") != null);
+            Set(app, "_pendingUpdate", null);
+            app.ToggleRecording();
+            Wait(() => app.Windows.OfType<ThumbnailWindow>().Any());
+            var t = app.Windows.OfType<ThumbnailWindow>().SingleOrDefault();
+            Check("the preview shows the video", t != null && Get(t, "_playMark") != null && Files().Length == 1 && Files()[0].EndsWith(".mp4") && new FileInfo(Files()[0]).Length > 1000, string.Join(", ", Files().Select(Path.GetFileName)));
+            t?.Dismiss(false);
+
+            s.RecordCountdown = false;
+            Call(app, "BeginRecording", mon, area);
+            Wait(() => RecordingSession.Current.Filming); Pump(500);
+            RecordingSession.Current.Drop();
+            Wait(() => RecordingSession.Current == null);
+            Pump(200);
+            Check("a discarded recording leaves no file", Files().Length == 1 && !app.Windows.OfType<ThumbnailWindow>().Any());
+
+            Call(app, "BeginRecording", mon, area);
+            Wait(() => RecordingSession.Current.Filming); Pump(500);
+            RecordingSession.Current.StopForExit(4000);
+            Check("closing the program keeps the video", RecordingSession.Current == null && Files().Length == 2 && Files().All(f => new FileInfo(f).Length > 1000));
+        }
+
         static void WindowShot()
         {
             var img = Checker(640, 400, 1);
@@ -514,6 +817,39 @@ namespace Kadr.Tests
             Native.ForceForeground(users);
             host.StandardInput.Close();
             if (!host.WaitForExit(3000)) host.Kill();
+        }
+
+        /// <summary>--film out.mp4 seconds [x,y,w,h] [fps] [quality] [sound]: a real recording for looking at by eye or with ffprobe.</summary>
+        static int Film(string[] a)
+        {
+            App.Headless = true;
+            Settings.TestDir = Path.GetTempPath();
+            var mon = ScreenCapture.GetMonitors().Find(m => m.Primary);
+            var r = a.Length > 3 && a[3] != "-" ? Int32Rect.Parse(a[3]) : mon.Bounds;
+            var rec = new ScreenRecorder(new RecordOptions
+            {
+                Monitor = mon, Area = r, Path = Path.GetFullPath(a[1]), Fps = a.Length > 4 ? int.Parse(a[4]) : 60, Quality = a.Length > 5 ? int.Parse(a[5]) : 1,
+                SystemSound = a.Contains("sound"), Microphone = a.Contains("mic"), Software = a.Contains("soft"),
+            });
+            Exception problem = null;
+            var started = new System.Threading.ManualResetEventSlim();
+            var clock = System.Diagnostics.Stopwatch.StartNew();
+            rec.Started += () => { Console.WriteLine($"started after {clock.ElapsedMilliseconds} ms"); started.Set(); };
+            rec.Finished += ex => { problem = ex; started.Set(); };
+            var cpu = System.Diagnostics.Process.GetCurrentProcess().TotalProcessorTime;
+            rec.Prepare(); rec.Begin();
+            started.Wait();
+            double s = double.Parse(a[2], System.Globalization.CultureInfo.InvariantCulture);
+            if (a.Contains("pause")) { System.Threading.Thread.Sleep((int)(s * 500)); rec.SetPaused(true); System.Threading.Thread.Sleep(1500); rec.SetPaused(false); System.Threading.Thread.Sleep((int)(s * 500)); }
+            else System.Threading.Thread.Sleep((int)(s * 1000));
+            clock.Restart();
+            rec.Stop();
+            rec.WaitUntilDone(20000);
+            cpu = System.Diagnostics.Process.GetCurrentProcess().TotalProcessorTime - cpu;
+            Console.WriteLine($"stopped in {clock.ElapsedMilliseconds} ms, {rec.Length}, {rec.Frames} frames, {rec.Skipped} skipped, card {rec.Hardware}, cpu {cpu.TotalSeconds:F2} s, mic {rec.MicProblem?.Message}");
+            if (rec.FirstFrame != null) File.WriteAllBytes(Path.ChangeExtension(a[1], ".png"), rec.FirstFrame.Png);
+            if (problem != null) Console.WriteLine(problem);
+            return problem == null ? 0 : 1;
         }
 
         static int HostTwoWindows()

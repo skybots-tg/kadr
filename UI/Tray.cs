@@ -4,6 +4,7 @@ using System.Drawing.Drawing2D;
 using System.IO;
 using System.Windows.Forms;
 using Kadr.Core;
+using Kadr.Record;
 
 namespace Kadr.UI
 {
@@ -11,6 +12,9 @@ namespace Kadr.UI
     {
         readonly NotifyIcon _icon;
         readonly App _app;
+        readonly Icon _idle;
+        Icon _busy;
+        ToolStripMenuItem _video;
 
         public Tray(App app)
         {
@@ -23,8 +27,43 @@ namespace Kadr.UI
             }
             catch { ico = SystemIcons.Application; }
 
+            _idle = ico;
             _icon = new NotifyIcon { Icon = ico, Text = L.T("Кадр — скриншоты", "Kadr — screenshots"), Visible = true, ContextMenuStrip = BuildMenu() };
-            _icon.MouseClick += (_, e) => { if (e.Button == MouseButtons.Left) _app.Dispatcher.BeginInvoke(() => _app.StartCapture(false)); };
+            _icon.MouseClick += (_, e) =>
+            {
+                if (e.Button == MouseButtons.Left) _app.Dispatcher.BeginInvoke(() => { if (RecordingSession.Current is { } r) r.Stop(); else _app.StartCapture(false); });
+            };
+        }
+
+        /// <summary>While filming the icon is a stop button, as in the menu bar of a Mac.</summary>
+        public void FollowRecording()
+        {
+            var r = RecordingSession.Current;
+            string text = r == null ? L.T("Кадр — скриншоты", "Kadr — screenshots")
+                : r.Filming ? L.T("Идёт запись", "Recording") + " " + RecordingBar.Format(r.Elapsed) + L.T(" — нажмите, чтобы закончить", " — click to finish")
+                : L.T("Запись сейчас начнётся — нажмите, чтобы отменить", "Recording is about to start — click to cancel");
+            if (_icon.Text != text) _icon.Text = text;
+            var icon = r == null ? _idle : _busy ??= StopIcon(SystemInformation.SmallIconSize.Width);
+            if (_icon.Icon != icon) _icon.Icon = icon;
+            _video.Text = VideoText();
+        }
+
+        static string VideoText() => RecordingSession.Current == null ? L.T("Запись видео", "Record video") : L.T("Закончить запись", "Finish recording");
+
+        static Icon StopIcon(int size)
+        {
+            using var bmp = new Bitmap(size, size);
+            using (var g = Graphics.FromImage(bmp))
+            {
+                g.SmoothingMode = SmoothingMode.AntiAlias;
+                float k = size / 16f;
+                using var red = new SolidBrush(Color.FromArgb(255, 59, 48));
+                g.FillEllipse(red, 0.5f * k, 0.5f * k, 15 * k, 15 * k);
+                g.FillRectangle(Brushes.White, 5 * k, 5 * k, 6 * k, 6 * k);
+            }
+            IntPtr h = bmp.GetHicon();
+            try { using var shared = Icon.FromHandle(h); return (Icon)shared.Clone(); }
+            finally { Native.DestroyIcon(h); }
         }
 
         ContextMenuStrip BuildMenu()
@@ -37,6 +76,9 @@ namespace Kadr.UI
             menu.Items.Add(window);
             menu.Items.Add(full);
             menu.Items.Add(new ToolStripSeparator());
+            _video = Item(VideoText(), () => _app.ToggleRecording());
+            menu.Items.Add(_video);
+            menu.Items.Add(new ToolStripSeparator());
             menu.Items.Add(Item(L.T("Открыть папку со снимками", "Open screenshots folder"), App.OpenFolder));
             menu.Items.Add(Item(L.T("Настройки…", "Settings…"), SettingsWindow.ShowSingle));
             menu.Items.Add(new ToolStripSeparator());
@@ -48,6 +90,7 @@ namespace Kadr.UI
                 SetKeys(region, HotkeyAction.Region);
                 SetKeys(window, HotkeyAction.Window);
                 SetKeys(full, HotkeyAction.FullScreen);
+                SetKeys(_video, HotkeyAction.Record);
             };
             return menu;
         }
@@ -73,6 +116,7 @@ namespace Kadr.UI
         {
             _icon.Visible = false;
             _icon.Dispose();
+            _busy?.Dispose();
         }
 
         sealed class DarkRenderer : ToolStripProfessionalRenderer
