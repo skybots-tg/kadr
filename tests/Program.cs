@@ -21,7 +21,8 @@ namespace Kadr.Tests
     /// <summary>
     /// Checks without a test framework: dotnet run --project tests -c Release [-- outDir [--screen]]
     /// The app's real windows are shown far off screen and read back pixel by pixel, so nothing disturbs the user.
-    /// --screen adds the one check that needs the visible desktop (a preview in the corner for half a second).
+    /// --screen adds what needs the live desktop: a preview in the corner for half a second, and the keyboard hook
+    /// with F24, a key no keyboard has and no program listens to.
     /// Groups of checks don't depend on each other, so each runs in its own process, all at the same time.
     /// </summary>
     static class Program
@@ -92,7 +93,7 @@ namespace Kadr.Tests
             ["cards"] = new (string, Action)[] { ("Preview cards", PreviewLooks) },
             ["overlay"] = new (string, Action)[] { ("Overlay", Overlay) },
             ["windows"] = new (string, Action)[] { ("Window shot", WindowShot), ("Windows and menus", Looks) },
-            ["screen"] = new (string, Action)[] { ("Visible desktop", Desktop) },
+            ["screen"] = new (string, Action)[] { ("Visible desktop", Desktop), ("Keyboard hook", Hook) },
         };
 
         static int RunGroups(bool screen)
@@ -108,8 +109,10 @@ namespace Kadr.Tests
             int passed = 0, failed = 0;
             foreach (var (g, p, text) in runs)
             {
+                // nothing here takes a minute: a stuck group is a failure, not something to wait for
+                if (!text.Wait(TimeSpan.FromSeconds(Math.Max(1, 60 - clock.Elapsed.TotalSeconds)))) p.Kill();
                 var lines = text.Result.TrimEnd().Split('\n');
-                p.WaitForExit();
+                if (!p.WaitForExit(1000)) p.Kill();
                 var sum = lines[^1].StartsWith("=") ? lines[^1][1..].Trim().Split(' ') : null;
                 if (sum == null) { failed++; Console.WriteLine($" FAIL  group {g} stopped half-way (exit code {p.ExitCode})"); }
                 else { passed += int.Parse(sum[0]); failed += int.Parse(sum[1]); }
@@ -274,13 +277,20 @@ namespace Kadr.Tests
             var d = Thumb(Checker(300, 200, _scale));
             Check("the gap closes and the next one doesn't cover others", Bottom(c) <= Top(b) + Shared && Bottom(d) <= Top(c) + Shared, $"{Top(b)} {Top(c)} {Top(d)}");
 
-            // swipe: press, drag 80 px to the right, let go
-            var card = (Grid)Get(b, "_card"); var tt = (TranslateTransform)Get(b, "_tt");
-            card.RaiseEvent(new MouseButtonEventArgs(Mouse.PrimaryDevice, 0, MouseButton.Left) { RoutedEvent = UIElement.MouseLeftButtonDownEvent });
-            tt.X = 80; Set(b, "_dragging", true);
-            Check("the card follows the swipe", tt.X == 80, $"{tt.X}");
-            card.RaiseEvent(new MouseButtonEventArgs(Mouse.PrimaryDevice, 0, MouseButton.Left) { RoutedEvent = UIElement.MouseLeftButtonUpEvent });
-            Pump(400);
+            // swipe: press, drag to the right, let go. Never through mouse events: they would capture the user's real mouse
+            var tt = (TranslateTransform)Get(b, "_tt");
+            Call(b, "Press", new Point(0, 0));
+            tt.X = 30;
+            Check("the card follows the swipe", tt.X == 30, $"{tt.X}");
+            Call(b, "EndSwipe"); Pump(350);
+            Check("a short swipe slides back", b.IsVisible && tt.X == 0, $"{tt.X}");
+            Call(b, "Press", new Point(0, 0));
+            tt.X = 40;
+            Call(b, "CancelPress"); Pump(350);
+            Check("a lost press slides back and the countdown goes on", b.IsVisible && tt.X == 0 && ((DispatcherTimer)Get(b, "_timer")).IsEnabled);
+            Call(b, "Press", new Point(0, 0));
+            tt.X = 80;
+            Call(b, "EndSwipe"); Pump(400);
             Check("a swipe dismisses the preview", !b.IsVisible);
         }
 
@@ -418,6 +428,41 @@ namespace Kadr.Tests
             Check("the preview doesn't get into the next shot", hits < 500, $"{hits} px");
             Check("and isn't offered as a window", !ScreenCapture.EnumerateWindows().Any(w => w.Handle == new WindowInteropHelper(t).Handle));
             t.Dismiss(false);
+        }
+
+        [System.Runtime.InteropServices.DllImport("user32.dll")] static extern void keybd_event(byte vk, byte scan, uint flags, UIntPtr extra);
+
+        static void Hook()
+        {
+            const byte F24 = 0x87;
+            int fired = 0;
+            void Down() { keybd_event(F24, 0, 0, UIntPtr.Zero); Pump(60); }
+            void Up() { keybd_event(F24, 0, 2, UIntPtr.Zero); Pump(60); }
+
+            var hook = new HotkeyHook(Dispatcher.CurrentDispatcher);
+            hook.SetBindings(new (int, Mods, Action)[] { (F24, Mods.None, () => fired++) });
+            hook.Start();
+            Down(); Up();
+            Check("a press reaches the app", fired == 1, $"{fired}");
+            Down(); Down(); Down(); Up();
+            Check("holding the key fires once", fired == 2, $"{fired}");
+            for (int i = 0; i < 5; i++) Call(hook, "Renew");
+            Pump(150);
+            Down(); Up();
+            Check("a renewed hook fires once, not twice", fired == 3, $"{fired}");
+            (int vk, Mods mods) got = default;
+            hook.Record((vk, mods) => got = (vk, mods));
+            Down(); Up();
+            Check("recording takes the key instead of firing", fired == 3 && got.vk == F24, $"{fired} {got}");
+            hook.Dispose(); Pump(150);
+            Down(); Up();
+            Check("silent after shutdown", fired == 3, $"{fired}");
+
+            ScreenCapture.TakeSnapshot(); // the first one also pays for loading code
+            var clock = System.Diagnostics.Stopwatch.StartNew();
+            var snap = ScreenCapture.TakeSnapshot();
+            Check("the whole desktop is grabbed at full size", snap.Image.Width == snap.VirtualBounds.Width && snap.Image.Height == snap.VirtualBounds.Height && snap.Windows.Count > 0,
+                $"{snap.Image.Width}×{snap.Image.Height}, {snap.Windows.Count} windows, {clock.ElapsedMilliseconds} ms");
         }
 
         // ------------------------------------------------------------------ helpers
