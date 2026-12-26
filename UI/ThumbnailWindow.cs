@@ -92,6 +92,7 @@ namespace Kadr.UI
             _card.MouseLeftButtonDown += OnDown;
             _card.MouseMove += OnMove;
             _card.MouseLeftButtonUp += OnUp;
+            _card.LostMouseCapture += (_, _) => CancelPress(); // Alt+Tab, an admin prompt: no button-up will come
 
             _timer = new DispatcherTimer { Interval = TimeSpan.FromSeconds(6) };
             _timer.Tick += (_, _) => { _timer.Stop(); Dismiss(true); };
@@ -178,18 +179,39 @@ namespace Kadr.UI
 
         void OnDown(object s, MouseButtonEventArgs e)
         {
+            Press(PointToScreen(e.GetPosition(this)));
+            _card.CaptureMouse();
+        }
+
+        void Press(Point screen)
+        {
             _down = true;
             _dragging = false;
             _tt.BeginAnimation(TranslateTransform.XProperty, null); // a finished animation would keep overriding the swipe
             _tt.X = 0;
-            _downScreen = PointToScreen(e.GetPosition(this));
-            _card.CaptureMouse();
+            _downScreen = screen;
             _timer.Stop();
+        }
+
+        /// <summary>The press ended without a proper button-up: back to where it was, and on with the countdown.</summary>
+        void CancelPress()
+        {
+            if (!_down) return;
+            _down = _dragging = false;
+            _card.ReleaseMouseCapture();
+            SlideBack();
+        }
+
+        void SlideBack()
+        {
+            _tt.BeginAnimation(TranslateTransform.XProperty, new DoubleAnimation(_tt.X, 0, TimeSpan.FromMilliseconds(180)) { EasingFunction = new CubicEase() });
+            _timer.Start();
         }
 
         void OnMove(object s, MouseEventArgs e)
         {
             if (!_down) return;
+            if (e.LeftButton != MouseButtonState.Pressed) { CancelPress(); return; } // a drag begun now would have nothing to end it
             var now = PointToScreen(e.GetPosition(this));
             var d = now - _downScreen;
             var dpi = VisualTreeHelper.GetDpi(this);
@@ -228,11 +250,16 @@ namespace Kadr.UI
             if (_dragging)
             {
                 _dragging = false;
-                if (_tt.X > 60) Dismiss(true);
-                else { _tt.BeginAnimation(TranslateTransform.XProperty, new DoubleAnimation(_tt.X, 0, TimeSpan.FromMilliseconds(180)) { EasingFunction = new CubicEase() }); _timer.Start(); }
+                EndSwipe();
                 return;
             }
             OpenEditor();
+        }
+
+        void EndSwipe()
+        {
+            if (_tt.X > 60) Dismiss(true);
+            else SlideBack();
         }
 
         // ------------------------------------------------------------------ show / hide
