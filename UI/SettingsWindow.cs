@@ -55,8 +55,7 @@ namespace Kadr.UI
             reset.MouseLeftButtonUp += (_, _) =>
             {
                 Settings.Current.Hotkeys = Hotkeys.Defaults();
-                Settings.Current.HotkeysCustomized = false;
-                Commit();
+                Commit(customized: false);
             };
             reset.Margin = new Thickness(4, 8, 0, 0);
             root.Children.Add(reset);
@@ -69,6 +68,7 @@ namespace Kadr.UI
                 ToggleRow(L.T("Копировать в буфер обмена", "Copy to clipboard"), L.T("PNG с прозрачностью — вставляется в мессенджеры и документы", "PNG with transparency — pastes into chats and documents"), s.CopyToClipboard, v => s.CopyToClipboard = v),
                 ToggleRow(L.T("Сохранять в папку", "Save to folder"), null, s.SaveToFolder, v => s.SaveToFolder = v),
                 folderRow,
+                FormatRows(),
                 ToggleRow(L.T("Показывать миниатюру", "Show thumbnail"), L.T("Карточка в углу: клик — редактор, можно перетащить в чат", "Corner card: click to edit, drag into a chat"), s.ShowThumbnail, v => s.ShowThumbnail = v),
                 ToggleRow(L.T("Звук затвора", "Shutter sound"), null, s.PlaySound, v => s.PlaySound = v)));
 
@@ -103,6 +103,7 @@ namespace Kadr.UI
             scroll.Resources.Add(typeof(System.Windows.Controls.Primitives.ScrollBar), Application.Current.Resources["SlimScrollBar"]);
             Content = scroll;
             PromoRoot = root;
+            FocusReturn.OnClose(this);
             Closed += (_, _) => { App.Instance?.Hook?.StopRecording(); Settings.Save(); };
             Deactivated += (_, _) => CancelRecording();
         }
@@ -177,9 +178,9 @@ namespace Kadr.UI
                 try
                 {
                     Status(L.T("Проверяю…", "Checking…"));
-                    var r = await Updater.FetchLatestAsync();
+                    var r = await Updater.FindNewerAsync();
                     Settings.Current.LastUpdateCheck = DateTime.Now;
-                    if (!Updater.IsNewer(r)) { Status(L.T("У вас последняя версия", "You have the latest version")); return; }
+                    if (r == null) { Status(L.T("У вас последняя версия", "You have the latest version")); return; }
                     if (!Installer.IsInstalledCopy)
                     {
                         Status(L.T($"Доступна версия {r.Version} — откройте страницу релиза", $"Version {r.Version} is available — see the release page"));
@@ -238,15 +239,48 @@ namespace Kadr.UI
             return Row(L.T("Скругление углов окна", "Window corners"), L.T("Одинаковое для окон любого размера", "Same for windows of any size"), seg);
         }
 
+        static TextBlock SegText(string t) => new() { Text = t, FontSize = 12.5, Foreground = Brushes.White };
+
+        /// <summary>File format, and the JPEG quality under it while JPEG is picked.</summary>
+        static StackPanel FormatRows()
+        {
+            var s = Settings.Current;
+            var quality = new Segmented(new (FrameworkElement, string)[]
+            {
+                (SegText(L.T("Максимум", "Maximum")), L.T("Почти без потерь, самый крупный файл", "Nearly lossless, the largest file")),
+                (SegText(L.T("Высокое", "High")), L.T("Чёткий текст при меньшем размере", "Crisp text at a smaller size")),
+                (SegText(L.T("Компактно", "Compact")), L.T("Самый лёгкий файл, цветной текст мягче", "Smallest file, coloured text is softer")),
+            }, null) { Selected = Math.Clamp(s.JpegQuality, 0, 2) };
+            quality.Picked += i => { quality.Selected = s.JpegQuality = i; Settings.Save(); };
+            var qualityRow = new StackPanel { Visibility = s.FileFormat == 1 ? Visibility.Visible : Visibility.Collapsed };
+            qualityRow.Children.Add(new Border { Height = 1, Background = Theme.Hairline, Margin = new Thickness(16, 0, 16, 0) });
+            qualityRow.Children.Add(Row(L.T("Качество JPEG", "JPEG quality"), L.T("Снимки окон с тенью остаются в PNG", "Window shots with a shadow stay PNG"), quality));
+
+            var format = new Segmented(new (FrameworkElement, string)[]
+            {
+                (SegText("PNG"), L.T("Без потерь", "Lossless")), (SegText("JPEG"), L.T("Меньше места для фото и видеокадров", "Takes less space for photos and video frames")),
+            }, null) { Selected = s.FileFormat == 1 ? 1 : 0 };
+            format.Picked += i =>
+            {
+                format.Selected = s.FileFormat = i;
+                Settings.Save();
+                qualityRow.Visibility = i == 1 ? Visibility.Visible : Visibility.Collapsed;
+            };
+            var block = new StackPanel();
+            block.Children.Add(Row(L.T("Формат файлов", "File format"), L.T("PNG сохраняет экран точно, пиксель в пиксель", "PNG keeps the screen exactly, pixel for pixel"), format));
+            block.Children.Add(qualityRow);
+            return block;
+        }
+
         Grid FolderRow()
         {
-            var path = new TextBlock { FontSize = 12, Foreground = TextDim, TextTrimming = TextTrimming.CharacterEllipsis, MaxWidth = 260, Margin = new Thickness(0, 0, 12, 0) };
+            var path = new TextBlock { FontSize = 12, Foreground = TextDim, TextTrimming = TextTrimming.CharacterEllipsis, MaxWidth = 260, Margin = new Thickness(0, 0, 12, 0), VerticalAlignment = VerticalAlignment.Center };
             void Refresh() { path.Text = Settings.Current.Folder; path.ToolTip = Settings.Current.Folder; }
             Refresh();
             var btns = new StackPanel { Orientation = Orientation.Horizontal };
             btns.Children.Add(path);
             var open = new PillButton(L.T("Открыть", "Open"), false) { Margin = new Thickness(0, 0, 6, 0) };
-            open.Click += () => { Directory.CreateDirectory(Settings.Current.Folder); Process.Start("explorer.exe", $"\"{Settings.Current.Folder}\""); };
+            open.Click += App.OpenFolder;
             var change = new PillButton(L.T("Изменить…", "Change…"), false);
             change.Click += () =>
             {
@@ -307,8 +341,9 @@ namespace Kadr.UI
             chip.Child = new TextBlock { Text = L.T("Нажмите сочетание…", "Press a shortcut…"), FontSize = 12, Foreground = Brushes.White, Margin = new Thickness(6, 1, 6, 1) };
             chip.BorderBrush = new SolidColorBrush(AnnotationSurface.Accent);
             chip.Background = new SolidColorBrush(Color.FromArgb(40, 10, 132, 255));
-            App.Instance.Hook.Record((vk, mods) =>
+            App.Instance.Hook?.Record((vk, mods) =>
             {
+                if (chip != _recordingChip) return;
                 _recordingChip = null;
                 var list = Settings.Current.Hotkeys;
                 if (vk == 0x1B && mods == Mods.None) { BuildHotkeys(); return; }                // Esc: cancel
@@ -316,6 +351,12 @@ namespace Kadr.UI
                 {
                     if (binding != null) list.Remove(binding);
                     Commit();
+                    return;
+                }
+                if (!Hotkeys.IsUsable(vk, mods))                                               // would block typing everywhere
+                {
+                    StartRecording(chip, action, binding);
+                    ((TextBlock)chip.Child).Text = L.T("Добавьте Ctrl, Alt или Win", "Add Ctrl, Alt or Win");
                     return;
                 }
                 var nb = new HotkeyBinding(action, vk, mods);
@@ -333,9 +374,9 @@ namespace Kadr.UI
             BuildHotkeys();
         }
 
-        void Commit()
+        void Commit(bool customized = true)
         {
-            Settings.Current.HotkeysCustomized = true;
+            Settings.Current.HotkeysCustomized = customized;
             Settings.Save();
             App.Instance.ApplyHotkeys();
             BuildHotkeys();

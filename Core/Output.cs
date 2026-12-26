@@ -22,16 +22,19 @@ namespace Kadr.Core
             return ms.ToArray();
         }
 
-        public static void CopyToClipboard(PixelImage img)
+        /// <summary>False when another program keeps the clipboard locked.</summary>
+        public static bool CopyToClipboard(PixelImage img)
         {
             var data = new DataObject();
             data.SetImage(img.FlattenOn(Colors.White));
-            data.SetData("PNG", new MemoryStream(EncodePng(img)), false);
-            for (int i = 0; i < 10; i++)
+            data.SetData("PNG", new MemoryStream(img.Png), false);
+            // WPF already retries for about a second inside each call
+            for (int i = 0; i < 2; i++)
             {
-                try { Clipboard.SetDataObject(data, true); return; }
-                catch { Thread.Sleep(40); }
+                try { Clipboard.SetDataObject(data, true); return true; }
+                catch (Exception ex) { if (i == 1) App.Log(ex); else Thread.Sleep(60); }
             }
+            return false;
         }
 
         public static string NewFileName()
@@ -40,14 +43,24 @@ namespace Kadr.Core
             return L.En ? $"Screenshot {now:yyyy-MM-dd} at {now:HH.mm.ss}" : $"Снимок экрана {now:yyyy-MM-dd} в {now:HH.mm.ss}";
         }
 
+        /// <summary>The chosen format, except that transparent window shots stay PNG: JPEG would paint their corners white.</summary>
+        public static string ExtensionFor(PixelImage img) => Settings.Current.FileFormat == 1 && !img.HasTransparency() ? ".jpg" : ".png";
+
+        static bool IsJpeg(string path) =>
+            path.EndsWith(".jpg", StringComparison.OrdinalIgnoreCase) || path.EndsWith(".jpeg", StringComparison.OrdinalIgnoreCase);
+
+        /// <summary>Encode by the file's extension.</summary>
+        public static void WriteFile(string path, PixelImage img) =>
+            File.WriteAllBytes(path, IsJpeg(path) ? Jpeg.Encode(img, Settings.Current.JpegQuality) : img.Png);
+
         public static string SaveToFolder(PixelImage img, string folder = null)
         {
             folder ??= Settings.Current.Folder;
             Directory.CreateDirectory(folder);
-            string name = NewFileName();
-            string path = Path.Combine(folder, name + ".png");
-            for (int i = 2; File.Exists(path); i++) path = Path.Combine(folder, $"{name} ({i}).png");
-            File.WriteAllBytes(path, EncodePng(img));
+            string name = NewFileName(), ext = ExtensionFor(img);
+            string path = Path.Combine(folder, name + ext);
+            for (int i = 2; File.Exists(path); i++) path = Path.Combine(folder, $"{name} ({i}){ext}");
+            WriteFile(path, img);
             return path;
         }
 
@@ -55,9 +68,21 @@ namespace Kadr.Core
         {
             string dir = Path.Combine(Path.GetTempPath(), "Kadr");
             Directory.CreateDirectory(dir);
-            string path = Path.Combine(dir, NewFileName() + ".png");
-            File.WriteAllBytes(path, EncodePng(img));
+            string path = Path.Combine(dir, NewFileName() + ExtensionFor(img));
+            WriteFile(path, img);
             return path;
+        }
+
+        /// <summary>Files made only for dragging a shot out: nobody needs them after a week.</summary>
+        public static void CleanTemp()
+        {
+            try
+            {
+                var dir = new DirectoryInfo(Path.Combine(Path.GetTempPath(), "Kadr"));
+                if (!dir.Exists) return;
+                foreach (var f in dir.GetFiles()) if (f.LastWriteTime < DateTime.Now.AddDays(-7)) f.Delete();
+            }
+            catch (Exception ex) { App.Log(ex); }
         }
 
         public static string SaveAs(PixelImage img, Window owner)
@@ -65,19 +90,13 @@ namespace Kadr.Core
             var dlg = new Microsoft.Win32.SaveFileDialog
             {
                 FileName = NewFileName(),
-                DefaultExt = ".png",
-                Filter = "PNG|*.png|JPEG|*.jpg",
+                DefaultExt = ExtensionFor(img),
+                Filter = "PNG|*.png|JPEG|*.jpg;*.jpeg",
+                FilterIndex = ExtensionFor(img) == ".jpg" ? 2 : 1,
                 InitialDirectory = Settings.Current.Folder,
             };
             if (dlg.ShowDialog(owner) != true) return null;
-            if (dlg.FileName.EndsWith(".jpg", StringComparison.OrdinalIgnoreCase))
-            {
-                var enc = new JpegBitmapEncoder { QualityLevel = 92 };
-                enc.Frames.Add(BitmapFrame.Create(img.FlattenOn(Colors.White)));
-                using var fs = File.Create(dlg.FileName);
-                enc.Save(fs);
-            }
-            else File.WriteAllBytes(dlg.FileName, EncodePng(img));
+            WriteFile(dlg.FileName, img);
             return dlg.FileName;
         }
 

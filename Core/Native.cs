@@ -80,7 +80,7 @@ namespace Kadr.Core
         public const int CAPTUREBLT = 0x40000000;
         public const int DIB_RGB_COLORS = 0;
         public const int GWL_STYLE = -16, GWL_EXSTYLE = -20;
-        public const long WS_EX_TRANSPARENT = 0x20, WS_EX_LAYERED = 0x80000, WS_EX_TOOLWINDOW = 0x80, WS_EX_NOACTIVATE = 0x08000000;
+        public const long WS_EX_TOPMOST = 0x8, WS_EX_TRANSPARENT = 0x20, WS_EX_LAYERED = 0x80000, WS_EX_TOOLWINDOW = 0x80, WS_EX_NOACTIVATE = 0x08000000;
         public const long WS_CHILD = 0x40000000;
         public const uint GW_OWNER = 4;
         public const int DWMWA_EXTENDED_FRAME_BOUNDS = 9, DWMWA_CLOAKED = 14;
@@ -88,7 +88,8 @@ namespace Kadr.Core
         public const uint PW_RENDERFULLCONTENT = 2;
         public const int WH_KEYBOARD_LL = 13;
         public const int WM_KEYDOWN = 0x100, WM_KEYUP = 0x101, WM_SYSKEYDOWN = 0x104, WM_SYSKEYUP = 0x105;
-        public const uint WM_QUIT = 0x12;
+        public const uint WM_QUIT = 0x12, WM_TIMER = 0x113, WM_APP = 0x8000;
+        public const uint WDA_EXCLUDEFROMCAPTURE = 0x11;
         public const uint LLKHF_INJECTED = 0x10;
         public const uint SWP_NOACTIVATE = 0x10, SWP_NOZORDER = 0x4, SWP_SHOWWINDOW = 0x40, SWP_NOOWNERZORDER = 0x200;
         public static readonly IntPtr HWND_TOPMOST = new IntPtr(-1);
@@ -125,12 +126,17 @@ namespace Kadr.Core
         [DllImport("user32.dll")] public static extern bool GetLayeredWindowAttributes(IntPtr hwnd, out uint key, out byte alpha, out uint flags);
         [DllImport("user32.dll")] public static extern bool PrintWindow(IntPtr hwnd, IntPtr hdc, uint flags);
         [DllImport("user32.dll")] public static extern IntPtr GetWindow(IntPtr hwnd, uint cmd);
+        [DllImport("user32.dll")] public static extern bool IsHungAppWindow(IntPtr hwnd);
+        [DllImport("user32.dll")] public static extern bool SetWindowDisplayAffinity(IntPtr hwnd, uint affinity);
+        [DllImport("user32.dll")] public static extern bool GetWindowDisplayAffinity(IntPtr hwnd, out uint affinity);
+        [DllImport("user32.dll")] public static extern UIntPtr SetTimer(IntPtr hwnd, UIntPtr id, uint ms, IntPtr proc);
         [DllImport("dwmapi.dll")] public static extern int DwmGetWindowAttribute(IntPtr hwnd, int attr, out RECT rc, int size);
         [DllImport("dwmapi.dll")] public static extern int DwmGetWindowAttribute(IntPtr hwnd, int attr, out int value, int size);
         [DllImport("dwmapi.dll")] public static extern int DwmSetWindowAttribute(IntPtr hwnd, int attr, ref int value, int size);
 
         [DllImport("user32.dll")] public static extern bool SetWindowPos(IntPtr hwnd, IntPtr after, int x, int y, int w, int h, uint flags);
         [DllImport("user32.dll")] public static extern IntPtr GetForegroundWindow();
+        [DllImport("user32.dll")] public static extern IntPtr GetShellWindow();
         [DllImport("user32.dll")] public static extern bool SetForegroundWindow(IntPtr hwnd);
         [DllImport("user32.dll")] public static extern bool BringWindowToTop(IntPtr hwnd);
         [DllImport("user32.dll")] public static extern IntPtr SetFocus(IntPtr hwnd);
@@ -180,6 +186,10 @@ namespace Kadr.Core
             GetWindowRect(hwnd, out r);
             return r;
         }
+
+        /// <summary>Our own floating cards never get into a shot (Windows 10 2004+; older versions ignore this).</summary>
+        public static void HideFromCapture(System.Windows.Window w) =>
+            SetWindowDisplayAffinity(new System.Windows.Interop.WindowInteropHelper(w).Handle, WDA_EXCLUDEFROMCAPTURE);
 
         /// <summary>Reliably bring our window to the foreground even when triggered from a keyboard hook.</summary>
         public static void ForceForeground(IntPtr hwnd)

@@ -121,7 +121,9 @@ namespace Kadr.Core
             AutoStart = false;
             foreach (var n in AllShortcutNames) TryDelete(ShortcutFor(n));
             try { Registry.CurrentUser.DeleteSubKeyTree(UninstallKey, false); } catch { }
-            try { Directory.Delete(Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.ApplicationData), "Kadr"), true); } catch { }
+            Settings.Discarded = true;
+            foreach (var root in new[] { Environment.SpecialFolder.ApplicationData, Environment.SpecialFolder.LocalApplicationData }) // settings, downloaded updates
+                try { Directory.Delete(Path.Combine(Environment.GetFolderPath(root), "Kadr"), true); } catch { }
             // the running exe can't delete itself: let cmd remove the folder once we've exited
             var cmd = $"/c ping 127.0.0.1 -n 3 > nul & rmdir /s /q \"{InstallDir}\"";
             Process.Start(new ProcessStartInfo("cmd.exe", cmd) { CreateNoWindow = true, UseShellExecute = false, WindowStyle = ProcessWindowStyle.Hidden });

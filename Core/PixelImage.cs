@@ -15,11 +15,16 @@ namespace Kadr.Core
         public readonly byte[] Pixels;
         public readonly double Scale;
         private BitmapSource _bitmap;
+        private byte[] _png;
+        private bool? _transparent;
 
         public PixelImage(int w, int h, byte[] pixels, double scale)
         {
             Width = w; Height = h; Pixels = pixels; Scale = scale;
         }
+
+        /// <summary>PNG bytes, encoded once: the clipboard, the file and drag-and-drop share them.</summary>
+        public byte[] Png => _png ??= Output.EncodePng(this);
 
         public int Stride => Width * 4;
         public double DipWidth => Width / Scale;
@@ -59,7 +64,8 @@ namespace Kadr.Core
 
         public Int32Rect Clamp(Int32Rect r)
         {
-            int x = Math.Max(0, r.X), y = Math.Max(0, r.Y);
+            // the origin stays on a real pixel: a sliver on the far edge must not read past the image
+            int x = Math.Clamp(r.X, 0, Width - 1), y = Math.Clamp(r.Y, 0, Height - 1);
             int x2 = Math.Min(Width, r.X + r.Width), y2 = Math.Min(Height, r.Y + r.Height);
             return new Int32Rect(x, y, Math.Max(1, x2 - x), Math.Max(1, y2 - y));
         }
@@ -122,9 +128,11 @@ namespace Kadr.Core
 
         public bool HasTransparency()
         {
-            for (int i = 3; i < Pixels.Length; i += 4)
-                if (Pixels[i] != 255) return true;
-            return false;
+            if (_transparent is bool known) return known;
+            bool any = false;
+            for (int i = 3; i < Pixels.Length && !any; i += 4) any = Pixels[i] != 255;
+            _transparent = any;
+            return any;
         }
     }
 }

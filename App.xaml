@@ -12,13 +12,16 @@
             <Setter Property="Template">
                 <Setter.Value>
                     <ControlTemplate TargetType="ToolTip">
-                        <Border Background="#F0202024" BorderBrush="#30FFFFFF" BorderThickness="1"
-                                CornerRadius="7" Padding="9,4,9,5" Margin="6">
-                            <Border.Effect>
-                                <DropShadowEffect BlurRadius="10" ShadowDepth="2" Direction="270" Opacity="0.35" />
-                            </Border.Effect>
-                            <ContentPresenter />
-                        </Border>
+                        <Grid Margin="6" UseLayoutRounding="True">
+                            <Border Background="#202024" CornerRadius="7" Margin="0.5">
+                                <Border.Effect>
+                                    <DropShadowEffect BlurRadius="10" ShadowDepth="2" Direction="270" Opacity="0.35" />
+                                </Border.Effect>
+                            </Border>
+                            <Border Background="#F0202024" BorderBrush="#30FFFFFF" BorderThickness="1" CornerRadius="7" Padding="9,4,9,5">
+                                <ContentPresenter />
+                            </Border>
+                        </Grid>
                     </ControlTemplate>
                 </Setter.Value>
             </Setter>
@@ -32,12 +35,16 @@
             <Setter Property="Template">
                 <Setter.Value>
                     <ControlTemplate TargetType="ContextMenu">
-                        <Border Background="#F2202024" BorderBrush="#30FFFFFF" BorderThickness="1" CornerRadius="9" Padding="4" Margin="8">
-                            <Border.Effect>
-                                <DropShadowEffect BlurRadius="16" ShadowDepth="3" Direction="270" Opacity="0.4" />
-                            </Border.Effect>
-                            <StackPanel IsItemsHost="True" />
-                        </Border>
+                        <Grid Margin="8" UseLayoutRounding="True">
+                            <Border Background="#202024" CornerRadius="9" Margin="0.5">
+                                <Border.Effect>
+                                    <DropShadowEffect BlurRadius="16" ShadowDepth="3" Direction="270" Opacity="0.4" />
+                                </Border.Effect>
+                            </Border>
+                            <Border Background="#F2202024" BorderBrush="#30FFFFFF" BorderThickness="1" CornerRadius="9" Padding="4">
+                                <StackPanel IsItemsHost="True" />
+                            </Border>
+                        </Grid>
                     </ControlTemplate>
                 </Setter.Value>
             </Setter>

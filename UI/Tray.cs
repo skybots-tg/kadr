@@ -1,5 +1,4 @@
 using System;
-using System.Diagnostics;
 using System.Drawing;
 using System.Drawing.Drawing2D;
 using System.IO;
@@ -24,6 +23,12 @@ namespace Kadr.UI
             }
             catch { ico = SystemIcons.Application; }
 
+            _icon = new NotifyIcon { Icon = ico, Text = L.T("Кадр — скриншоты", "Kadr — screenshots"), Visible = true, ContextMenuStrip = BuildMenu() };
+            _icon.MouseClick += (_, e) => { if (e.Button == MouseButtons.Left) _app.Dispatcher.BeginInvoke(() => _app.StartCapture(false)); };
+        }
+
+        ContextMenuStrip BuildMenu()
+        {
             var menu = new ContextMenuStrip { Renderer = new DarkRenderer(), ShowImageMargin = false, ShowCheckMargin = false, Font = new Font("Segoe UI", 9.5f), Padding = new Padding(2, 4, 2, 4) };
             var region = Item(L.T("Снимок области", "Capture region"), () => _app.StartCapture(false));
             var window = Item(L.T("Снимок окна", "Capture window"), () => _app.StartCapture(true));
@@ -32,24 +37,23 @@ namespace Kadr.UI
             menu.Items.Add(window);
             menu.Items.Add(full);
             menu.Items.Add(new ToolStripSeparator());
-            menu.Items.Add(Item(L.T("Открыть папку со снимками", "Open screenshots folder"), () =>
-            {
-                Directory.CreateDirectory(Settings.Current.Folder);
-                Process.Start("explorer.exe", $"\"{Settings.Current.Folder}\"");
-            }));
+            menu.Items.Add(Item(L.T("Открыть папку со снимками", "Open screenshots folder"), App.OpenFolder));
             menu.Items.Add(Item(L.T("Настройки…", "Settings…"), SettingsWindow.ShowSingle));
             menu.Items.Add(new ToolStripSeparator());
-            menu.Items.Add(Item(L.T("Выход", "Quit"), () => System.Windows.Application.Current.Shutdown()));
+            menu.Items.Add(Item(L.T("Выход", "Quit"), () => _app.Quit()));
+            if (Rounded)
+                menu.HandleCreated += (_, _) => { int round = 2; /* DWMWCP_ROUND */ Native.DwmSetWindowAttribute(menu.Handle, Native.DWMWA_WINDOW_CORNER_PREFERENCE, ref round, 4); };
             menu.Opening += (_, _) =>
             {
                 SetKeys(region, HotkeyAction.Region);
                 SetKeys(window, HotkeyAction.Window);
                 SetKeys(full, HotkeyAction.FullScreen);
             };
-
-            _icon = new NotifyIcon { Icon = ico, Text = L.T("Кадр — скриншоты", "Kadr — screenshots"), Visible = true, ContextMenuStrip = menu };
-            _icon.MouseClick += (_, e) => { if (e.Button == MouseButtons.Left) _app.Dispatcher.BeginInvoke(() => _app.StartCapture(false)); };
+            return menu;
         }
+
+        /// <summary>Windows 11 rounds the menu and draws its outline itself.</summary>
+        static bool Rounded => Environment.OSVersion.Version.Build >= 22000;
 
         ToolStripMenuItem Item(string text, Action a)
         {
@@ -80,10 +84,14 @@ namespace Kadr.UI
 
             public DarkRenderer() : base(new DarkColors()) { RoundedEdges = true; }
 
+            // without the image margin items come out a little wider than the menu itself
+            static int VisibleWidth(ToolStripItem i) => Math.Min(i.Width, i.Owner.ClientSize.Width - i.Bounds.X);
+
             protected override void OnRenderToolStripBackground(ToolStripRenderEventArgs e) => e.Graphics.Clear(Bg);
 
             protected override void OnRenderToolStripBorder(ToolStripRenderEventArgs e)
             {
+                if (Rounded) return;
                 using var p = new Pen(Color.FromArgb(60, 60, 66));
                 e.Graphics.DrawRectangle(p, 0, 0, e.AffectedBounds.Width - 1, e.AffectedBounds.Height - 1);
             }
@@ -93,7 +101,7 @@ namespace Kadr.UI
                 if (!e.Item.Selected || !e.Item.Enabled) return;
                 var g = e.Graphics;
                 g.SmoothingMode = SmoothingMode.AntiAlias;
-                var r = new Rectangle(4, 1, e.Item.Width - 8, e.Item.Height - 2);
+                var r = new Rectangle(4, 1, VisibleWidth(e.Item) - 8, e.Item.Height - 2);
                 using var path = RoundRect(r, 5);
                 using var b = new SolidBrush(Hover);
                 g.FillPath(b, path);
@@ -110,7 +118,7 @@ namespace Kadr.UI
             {
                 using var p = new Pen(Color.FromArgb(55, 55, 62));
                 int y = e.Item.Height / 2;
-                e.Graphics.DrawLine(p, 10, y, e.Item.Width - 10, y);
+                e.Graphics.DrawLine(p, 10, y, VisibleWidth(e.Item) - 10, y);
             }
 
             protected override void OnRenderItemCheck(ToolStripItemImageRenderEventArgs e)

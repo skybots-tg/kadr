@@ -26,7 +26,9 @@ namespace Kadr.Capture
     {
         public readonly ScreenSnapshot Snapshot;
         readonly List<OverlayWindow> _overlays = new();
+        internal IReadOnlyList<OverlayWindow> Overlays => _overlays;
         readonly Action<CaptureResult> _done;
+        readonly IntPtr _previous = Native.GetForegroundWindow(); // where the user was: focus goes back there
         bool _closed;
 
         public bool WindowMode { get; private set; }
@@ -50,7 +52,7 @@ namespace Kadr.Capture
                 _overlays.Add(o);
             }
             foreach (var o in _overlays) o.Show();
-            var focus = _overlays.First(o => o.Monitor == cursorMon);
+            var focus = _overlays.FirstOrDefault(o => o.Monitor == cursorMon) ?? _overlays[0];
             focus.ActivateHard();
         }
 
@@ -78,15 +80,17 @@ namespace Kadr.Capture
         {
             if (_closed) return;
             _closed = true;
+            FocusReturn.Before(_overlays.ConvertAll(o => o.Handle), _previous);
             foreach (var o in _overlays) o.CloseQuietly();
             _overlays.Clear();
             if (Current == this) Current = null;
+            App.TrimMemorySoon();
         }
 
         public WindowInfo WindowAt(int vx, int vy)
         {
             foreach (var w in Snapshot.Windows)
-                if (vx >= w.Bounds.X && vx < w.Bounds.X + w.Bounds.Width && vy >= w.Bounds.Y && vy < w.Bounds.Y + w.Bounds.Height)
+                if (!w.CoverOnly && vx >= w.Bounds.X && vx < w.Bounds.X + w.Bounds.Width && vy >= w.Bounds.Y && vy < w.Bounds.Y + w.Bounds.Height)
                     return w;
             return null;
         }

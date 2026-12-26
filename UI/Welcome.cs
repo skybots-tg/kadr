@@ -72,23 +72,39 @@ namespace Kadr.UI
             Present(stack, 12);
         }
 
+        public static void ClipboardBusy() => ShowNotice(
+            L.T("Не удалось скопировать", "Couldn't copy"),
+            L.T("Буфер обмена занят другой программой. Попробуйте ещё раз.", "Another program is holding the clipboard. Try again."));
+
+        /// <summary>Something went wrong and the user should know: silent failures look like a finished shot.</summary>
+        public static void ShowNotice(string title, string text)
+        {
+            var stack = new StackPanel { Width = 330 };
+            stack.Children.Add(new TextBlock { Text = title, Foreground = Brushes.White, FontSize = 15, FontWeight = FontWeights.SemiBold, FontFamily = KFonts.Family, TextWrapping = TextWrapping.Wrap });
+            stack.Children.Add(new TextBlock { Text = text, Foreground = new SolidColorBrush(Color.FromArgb(190, 255, 255, 255)), FontSize = 12.5, FontFamily = KFonts.Family, TextWrapping = TextWrapping.Wrap, Margin = new Thickness(0, 4, 0, 0) });
+            Present(stack, 8);
+        }
+
         static void Present(StackPanel stack, double seconds)
         {
             _open?.Close();
             var card = new Border
             {
                 Background = new SolidColorBrush(Color.FromArgb(246, 30, 30, 34)), CornerRadius = new CornerRadius(14), Padding = new Thickness(18, 16, 18, 16),
-                BorderBrush = new SolidColorBrush(Color.FromArgb(40, 255, 255, 255)), BorderThickness = new Thickness(1), Child = stack, Margin = new Thickness(24),
-                Effect = new DropShadowEffect { BlurRadius = 28, ShadowDepth = 6, Direction = 270, Opacity = 0.45 },
+                BorderBrush = new SolidColorBrush(Color.FromArgb(40, 255, 255, 255)), BorderThickness = new Thickness(1), Child = stack,
             };
+            var host = Shadow.Under(card, 14, blur: 28, depth: 6, opacity: 0.45);
+            host.Margin = new Thickness(24);
+            host.UseLayoutRounding = true;
             var tt = new TranslateTransform(0, 20);
-            card.RenderTransform = tt;
+            host.RenderTransform = tt;
 
             var w = new Window
             {
                 WindowStyle = WindowStyle.None, AllowsTransparency = true, Background = Brushes.Transparent, Topmost = true, ShowInTaskbar = false,
-                SizeToContent = SizeToContent.WidthAndHeight, ResizeMode = ResizeMode.NoResize, Content = card, ShowActivated = false, Opacity = 0,
+                SizeToContent = SizeToContent.WidthAndHeight, ResizeMode = ResizeMode.NoResize, Content = host, ShowActivated = false, Opacity = 0,
             };
+            w.SourceInitialized += (_, _) => Native.HideFromCapture(w);
             w.Loaded += (_, _) =>
             {
                 var wa = SystemParameters.WorkArea;

@@ -23,6 +23,7 @@ namespace Kadr.UI
             _img = img;
             IsHitTestVisible = false;
             Orientation = Orientation.Vertical;
+            UseLayoutRounding = true;
 
             _brush = new ImageBrush(img.Bitmap) { ViewboxUnits = BrushMappingMode.Absolute, Stretch = Stretch.Fill };
             var zoom = new Rectangle { Width = D, Height = D, Fill = _brush };
@@ -50,7 +51,8 @@ namespace Kadr.UI
 
             var ring = new Ellipse { Width = D, Height = D, Stroke = new SolidColorBrush(Color.FromArgb(235, 255, 255, 255)), StrokeThickness = 3 };
             var outer = new Ellipse { Width = D + 2, Height = D + 2, Stroke = new SolidColorBrush(Color.FromArgb(90, 0, 0, 0)), StrokeThickness = 1, Margin = new Thickness(-1) };
-            var lensHost = new Grid { Width = D, Height = D, Effect = new DropShadowEffect { BlurRadius = 18, ShadowDepth = 4, Direction = 270, Opacity = 0.45 } };
+            var lensHost = new Grid { Width = D, Height = D };
+            lensHost.Children.Add(Shadow.Plate(D / 2, blur: 18, depth: 4, opacity: 0.45));
             lensHost.Children.Add(lens);
             lensHost.Children.Add(ring);
             lensHost.Children.Add(outer);

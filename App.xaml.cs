@@ -17,6 +17,11 @@ namespace Kadr
     {
         static Mutex _mutex;
         static bool _ephemeral;
+
+        /// <summary>Tests host the real windows without the app itself: no hooks, tray, updates or saved settings.</summary>
+        internal static bool Headless { set => _ephemeral = _headless = value; }
+        static bool _headless;
+
         HotkeyHook _hook;
         Tray _tray;
 
@@ -29,8 +34,10 @@ namespace Kadr
 
         protected override void OnStartup(StartupEventArgs e)
         {
+            if (_headless) { Instance = this; base.OnStartup(e); return; }
             if (e.Args.Length == 2 && e.Args[0] == "--selftest")
             {
+                _ephemeral = true; // the settings file isn't loaded here, so saving on exit would reset it
                 try { SelfTest.Run(e.Args[1]); } catch (Exception ex) { File.WriteAllText(Path.Combine(e.Args[1], "error.txt"), ex.ToString()); }
                 Shutdown();
                 return;
@@ -105,6 +112,7 @@ namespace Kadr
             _mutex = new Mutex(true, "Kadr.Screenshot.SingleInstance", out bool fresh);
             if (!fresh)
             {
+                _mutex.Dispose(); _mutex = null;
                 // already running: a second launch (e.g. from Start) opens its settings
                 if (EventWaitHandle.TryOpenExisting(ShowSettingsEvent, out var ev)) ev.Set();
                 Shutdown();
@@ -136,11 +144,27 @@ namespace Kadr
             if (Has("--capture")) Dispatcher.BeginInvoke(() => StartCapture(false), DispatcherPriority.ApplicationIdle);
         }
 
+        /// <summary>The app is on its way out: windows close without asking anything.</summary>
+        public static bool Exiting { get; private set; }
+
+        public void Quit()
+        {
+            Exiting = true;
+            Shutdown();
+        }
+
+        protected override void OnSessionEnding(SessionEndingCancelEventArgs e)
+        {
+            Exiting = true;
+            base.OnSessionEnding(e);
+        }
+
         protected override void OnExit(ExitEventArgs e)
         {
             _hook?.Dispose();
             _tray?.Dispose();
-            if (!_ephemeral) Settings.Save();
+            // only the running copy owns the settings file; installers and second launches must not write it back
+            if (!_ephemeral && _mutex != null) Settings.Save();
             base.OnExit(e);
         }
 
@@ -160,6 +184,7 @@ namespace Kadr
                     Output.EncodePng(img);
                 }
                 catch (Exception ex) { Log(ex); }
+                Output.CleanTemp();
             }, DispatcherPriority.ApplicationIdle);
         }
 
@@ -168,6 +193,8 @@ namespace Kadr
         DispatcherTimer _updateTimer;
         (Updater.Release release, string path)? _pendingUpdate;
         bool _checking;
+        DateTime _retryAfter;   // a failed check waits longer each time instead of knocking every half hour
+        int _failures;
 
         void StartUpdateLoop()
         {
@@ -180,21 +207,27 @@ namespace Kadr
                 if (_pendingUpdate is { } p) { TryApplyWhenIdle(p.release, p.path); return; }
                 var s = Settings.Current;
                 if (!s.AutoUpdate || !Installer.IsInstalledCopy || _checking) return;
-                if (DateTime.Now - s.LastUpdateCheck < TimeSpan.FromHours(6)) return;
+                if (DateTime.Now - s.LastUpdateCheck < TimeSpan.FromHours(6) || DateTime.Now < _retryAfter) return;
                 _checking = true;
                 try
                 {
-                    var r = await Updater.FetchLatestAsync();
-                    s.LastUpdateCheck = DateTime.Now;
-                    Settings.Save();
-                    if (Updater.IsNewer(r))
+                    var r = await Updater.FindNewerAsync();
+                    if (r != null)
                     {
                         var path = await Updater.DownloadAsync(r);
                         _pendingUpdate = (r, path);
                         _updateTimer.Interval = TimeSpan.FromSeconds(5);
                     }
+                    s.LastUpdateCheck = DateTime.Now;
+                    Settings.Save();
+                    _failures = 0;
                 }
-                catch (Exception ex) { Log(ex); }
+                catch (Exception ex)
+                {
+                    if (_failures == 0) Log(ex); // being offline for a day is one line in the log, not fifty
+                    _failures = Math.Min(_failures + 1, 4);
+                    _retryAfter = DateTime.Now.AddMinutes(30 * Math.Pow(2, _failures - 1));
+                }
                 finally { _checking = false; }
             };
             _updateTimer.Start();
@@ -223,11 +256,27 @@ namespace Kadr
         /// <summary>Hand over to a fresh process: release the hook, tray icon and single-instance lock first.</summary>
         void RestartInto(string exe, string args)
         {
+            Exiting = true;
             _updateTimer?.Stop();
             _hook?.Dispose(); _hook = null;
             _tray?.Dispose(); _tray = null;
-            try { _mutex?.ReleaseMutex(); _mutex?.Dispose(); _mutex = null; } catch { }
-            Process.Start(new ProcessStartInfo(exe, args) { UseShellExecute = false, WorkingDirectory = Path.GetDirectoryName(exe) });
+            Settings.Save();
+            try { _mutex?.ReleaseMutex(); _mutex?.Dispose(); } catch { }
+            _mutex = null;
+            try { Process.Start(new ProcessStartInfo(exe, args) { UseShellExecute = false, WorkingDirectory = Path.GetDirectoryName(exe) }); }
+            catch (Exception ex)
+            {
+                // the new copy didn't start: carry on with this one rather than vanish from the tray
+                Log(ex);
+                Exiting = false;
+                _mutex = new Mutex(true, "Kadr.Screenshot.SingleInstance");
+                _hook = new HotkeyHook(Dispatcher);
+                ApplyHotkeys();
+                _hook.Start();
+                _tray = new Tray(this);
+                _updateTimer?.Start();
+                return;
+            }
             Shutdown();
         }
 
@@ -255,7 +304,7 @@ namespace Kadr
             var w = InstallWindow.ForUninstall();
             w.Owner = owner;
             w.ShowDialog();
-            if (w.Outcome == InstallWindow.Result.Uninstalled) Current.Shutdown();
+            if (w.Outcome == InstallWindow.Result.Uninstalled) Instance.Quit();
         }
 
         public void StartCapture(bool windowMode)
@@ -265,19 +314,59 @@ namespace Kadr
                 CaptureSession.Current.SetWindowMode(!CaptureSession.Current.WindowMode);
                 return;
             }
-            var snap = ScreenCapture.TakeSnapshot();
-            var session = new CaptureSession(snap, HandleResult);
-            session.Show(windowMode);
+            try
+            {
+                var snap = ScreenCapture.TakeSnapshot();
+                var session = new CaptureSession(snap, HandleResult);
+                session.Show(windowMode);
+            }
+            catch (Exception ex)
+            {
+                // a half-open session would swallow every later hotkey
+                Log(ex);
+                CaptureSession.Current?.Cancel();
+                Welcome.ShowNotice(L.T("Снимок не получился", "The shot didn't work"), ex.Message);
+            }
         }
 
         public void CaptureFullScreen()
         {
             if (CaptureSession.Current != null) return;
-            var monitors = ScreenCapture.GetMonitors();
-            var m = ScreenCapture.MonitorUnderCursor(monitors);
-            var raw = ScreenCapture.CaptureRect(m.Bounds);
-            var img = new PixelImage(raw.Width, raw.Height, raw.Pixels, m.Scale);
-            HandleResult(new CaptureResult { Image = img, Base = img, Monitor = m, ScreenRect = m.Bounds });
+            try
+            {
+                var monitors = ScreenCapture.GetMonitors();
+                var m = ScreenCapture.MonitorUnderCursor(monitors);
+                var raw = ScreenCapture.CaptureRect(m.Bounds);
+                var img = new PixelImage(raw.Width, raw.Height, raw.Pixels, m.Scale);
+                HandleResult(new CaptureResult { Image = img, Base = img, Monitor = m, ScreenRect = m.Bounds });
+            }
+            catch (Exception ex)
+            {
+                Log(ex);
+                Welcome.ShowNotice(L.T("Снимок не получился", "The shot didn't work"), ex.Message);
+            }
+        }
+
+        static DispatcherTimer _trim;
+
+        /// <summary>
+        /// A shot takes tens of megabytes of pixels, and an idle tray app gives the runtime no reason to return them.
+        /// Do it once things are quiet.
+        /// </summary>
+        public static void TrimMemorySoon()
+        {
+            if (_trim == null)
+            {
+                _trim = new DispatcherTimer(DispatcherPriority.ContextIdle) { Interval = TimeSpan.FromSeconds(3) };
+                _trim.Tick += (_, _) =>
+                {
+                    if (CaptureSession.Current != null) return; // busy: try again on the next tick
+                    _trim.Stop();
+                    GC.Collect(2, GCCollectionMode.Aggressive, true, true);
+                };
+            }
+            _trim.Stop();
+            _trim.Start();
         }
 
         void HandleResult(CaptureResult r)
@@ -290,12 +379,37 @@ namespace Kadr
                 PinImage(r.Image, r.IsWindow ? null : r.ScreenRect);
                 return;
             }
-            if (s.CopyToClipboard && r.Action == FinishAction.Copy) Output.CopyToClipboard(r.Image);
-            if (s.SaveToFolder && r.SavedPath == null)
-            {
-                try { r.SavedPath = Output.SaveToFolder(r.Image); } catch (Exception ex) { Log(ex); }
-            }
+            if (s.CopyToClipboard && r.Action == FinishAction.Copy && !Output.CopyToClipboard(r.Image)) Welcome.ClipboardBusy();
+            if (s.SaveToFolder && r.SavedPath == null) SaveShot(r);
             if (s.ShowThumbnail) new ThumbnailWindow(r).ShowAnimated();
+        }
+
+        /// <summary>Save to the chosen folder; if it is gone (unplugged drive, no access), to Pictures, and say so.</summary>
+        static void SaveShot(CaptureResult r)
+        {
+            try { r.SavedPath = Output.SaveToFolder(r.Image); return; }
+            catch (Exception ex) { Log(ex); }
+            try
+            {
+                r.SavedPath = Output.SaveToFolder(r.Image, Settings.DefaultFolder());
+                Welcome.ShowNotice(L.T("Папка для снимков недоступна", "The screenshots folder is unavailable"),
+                    L.T("Снимок сохранён сюда: ", "The shot was saved here: ") + Path.GetDirectoryName(r.SavedPath));
+            }
+            catch (Exception ex)
+            {
+                Log(ex);
+                Welcome.ShowNotice(L.T("Не удалось сохранить снимок", "Couldn't save the shot"), ex.Message);
+            }
+        }
+
+        public static void OpenFolder()
+        {
+            try
+            {
+                Directory.CreateDirectory(Settings.Current.Folder);
+                Process.Start("explorer.exe", $"\"{Settings.Current.Folder}\"");
+            }
+            catch (Exception ex) { Log(ex); Welcome.ShowNotice(L.T("Папка недоступна", "The folder is unavailable"), Settings.Current.Folder); }
         }
 
         public static void PinImage(PixelImage img, Int32Rect? at)
@@ -316,8 +430,10 @@ namespace Kadr
             if (ex == null) return;
             try
             {
-                var dir = Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.ApplicationData), "Kadr");
+                var dir = Settings.Dir;
                 Directory.CreateDirectory(dir);
+                var log = new FileInfo(Path.Combine(dir, "error.log"));
+                if (log.Exists && log.Length > 512 * 1024) log.MoveTo(Path.Combine(dir, "error.old.log"), true);
                 File.AppendAllText(Path.Combine(dir, "error.log"), $"[{DateTime.Now:yyyy-MM-dd HH:mm:ss}] {ex}\n\n");
             }
             catch { }
