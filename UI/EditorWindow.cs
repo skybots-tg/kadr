@@ -85,6 +85,7 @@ namespace Kadr.UI
             PreviewKeyDown += OnKey;
             _surface.ContentChanged += () => _changed = true;
             Closing += (_, e) => e.Cancel = !ConfirmClose();
+            FocusReturn.OnClose(this); // after the question above: it may cancel the closing
             Closed += (_, _) => App.TrimMemorySoon();
             if (_surface.Tool == Tool.None) _surface.Tool = Tool.Arrow;
         }

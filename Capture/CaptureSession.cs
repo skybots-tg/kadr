@@ -26,7 +26,9 @@ namespace Kadr.Capture
     {
         public readonly ScreenSnapshot Snapshot;
         readonly List<OverlayWindow> _overlays = new();
+        internal IReadOnlyList<OverlayWindow> Overlays => _overlays;
         readonly Action<CaptureResult> _done;
+        readonly IntPtr _previous = Native.GetForegroundWindow(); // where the user was: focus goes back there
         bool _closed;
 
         public bool WindowMode { get; private set; }
@@ -78,6 +80,7 @@ namespace Kadr.Capture
         {
             if (_closed) return;
             _closed = true;
+            FocusReturn.Before(_overlays.ConvertAll(o => o.Handle), _previous);
             foreach (var o in _overlays) o.CloseQuietly();
             _overlays.Clear();
             if (Current == this) Current = null;

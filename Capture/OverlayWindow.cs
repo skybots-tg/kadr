@@ -206,6 +206,8 @@ namespace Kadr.Capture
             Native.SetWindowPos(_hwnd, Native.HWND_TOPMOST, b.X, b.Y, b.Width, b.Height, Native.SWP_NOACTIVATE);
         }
 
+        public IntPtr Handle => _hwnd;
+
         public void ActivateHard()
         {
             Native.ForceForeground(_hwnd);

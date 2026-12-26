@@ -103,6 +103,7 @@ namespace Kadr.UI
             scroll.Resources.Add(typeof(System.Windows.Controls.Primitives.ScrollBar), Application.Current.Resources["SlimScrollBar"]);
             Content = scroll;
             PromoRoot = root;
+            FocusReturn.OnClose(this);
             Closed += (_, _) => { App.Instance?.Hook?.StopRecording(); Settings.Save(); };
             Deactivated += (_, _) => CancelRecording();
         }

@@ -58,6 +58,7 @@ namespace Kadr.Tests
         static int Main(string[] args)
         {
             Console.OutputEncoding = System.Text.Encoding.UTF8;
+            if (args.Contains("--two-windows")) return HostTwoWindows();
             _out = args.Length > 0 && !args[0].StartsWith("--") ? args[0] : Path.Combine(Path.GetTempPath(), "KadrTests");
             Directory.CreateDirectory(_out);
             int only = Array.IndexOf(args, "--group");
@@ -94,12 +95,13 @@ namespace Kadr.Tests
             ["overlay"] = new (string, Action)[] { ("Overlay", Overlay) },
             ["windows"] = new (string, Action)[] { ("Window shot", WindowShot), ("Windows and menus", Looks) },
             ["screen"] = new (string, Action)[] { ("Visible desktop", Desktop), ("Keyboard hook", Hook) },
+            ["focus"] = new (string, Action)[] { ("Focus", Focus) },
         };
 
         static int RunGroups(bool screen)
         {
             var clock = System.Diagnostics.Stopwatch.StartNew();
-            var runs = Groups.Keys.Where(g => g != "screen" || screen).Select(g =>
+            var runs = Groups.Keys.Where(g => g is not ("screen" or "focus") || screen).Select(g =>
             {
                 var i = new System.Diagnostics.ProcessStartInfo(Environment.ProcessPath) { RedirectStandardOutput = true, UseShellExecute = false, StandardOutputEncoding = System.Text.Encoding.UTF8 };
                 foreach (var a in new[] { Path.GetFullPath(_out), "--group", g }) i.ArgumentList.Add(a);
@@ -463,6 +465,72 @@ namespace Kadr.Tests
             var snap = ScreenCapture.TakeSnapshot();
             Check("the whole desktop is grabbed at full size", snap.Image.Width == snap.VirtualBounds.Width && snap.Image.Height == snap.VirtualBounds.Height && snap.Windows.Count > 0,
                 $"{snap.Image.Width}×{snap.Image.Height}, {snap.Windows.Count} windows, {clock.ElapsedMilliseconds} ms");
+        }
+
+        [System.Runtime.InteropServices.StructLayout(System.Runtime.InteropServices.LayoutKind.Sequential)] struct LastInput { public int Size; public int Time; }
+        [System.Runtime.InteropServices.DllImport("user32.dll")] static extern bool GetLastInputInfo(ref LastInput i);
+
+        /// <summary>Takes the keyboard for two seconds, so it only runs while nobody is typing, and gives it back.</summary>
+        static void Focus()
+        {
+            var li = new LastInput { Size = 8 };
+            GetLastInputInfo(ref li);
+            if (Environment.TickCount - li.Time < 15000) { Console.WriteLine("        skipped: someone is at the computer"); return; }
+            var users = Native.GetForegroundWindow();
+            // Which window Windows picks by itself depends on everything open on the desktop and can't be staged here.
+            // So the checks are about what the fix promises: focus is handed over while our window still exists.
+            var info = new System.Diagnostics.ProcessStartInfo(Environment.ProcessPath, "--two-windows") { RedirectStandardOutput = true, RedirectStandardInput = true, UseShellExecute = false };
+            using var host = System.Diagnostics.Process.Start(info);
+            IntPtr hBelow = (IntPtr)long.Parse(host.StandardOutput.ReadLine()), hFront = (IntPtr)long.Parse(host.StandardOutput.ReadLine());
+            Pump(200);
+            Check("the test holds the keyboard", Native.GetForegroundWindow() == hFront);
+
+            var img = Checker(300, 200, _scale);
+            var mon = new MonitorInfo { Bounds = new Int32Rect(-6000, 0, 300, 200), WorkArea = new Int32Rect(-6000, 0, 300, 200), Scale = _scale };
+            var snap = new ScreenSnapshot { Image = img, VirtualBounds = mon.Bounds, Monitors = new() { mon }, Windows = new() };
+            var s = new CaptureSession(snap, _ => { });
+            s.Show(); Pump(150);
+            Check("the capture takes the keyboard", CaptureSession.Current == s && Native.GetForegroundWindow() == s.Overlays[0].Handle);
+            IntPtr atClosing = default;
+            s.Overlays[0].Closing += (_, _) => atClosing = Native.GetForegroundWindow();
+            s.Cancel();
+            Check("cancelling hands it over before the overlay goes", atClosing == hFront);
+            Pump(150);
+            Check("and it stays with the window in front", Native.GetForegroundWindow() == hFront);
+
+            s = new CaptureSession(snap, _ => { });
+            s.Show(); Pump(150);
+            Native.SetForegroundWindow(hBelow); Pump(80);
+            s.Cancel(); Pump(150);
+            Check("a window picked meanwhile keeps it", Native.GetForegroundWindow() == hBelow);
+
+            Native.ForceForeground(hFront); Pump(80);
+            var pin = new PinWindow(img, new Int32Rect(-6000, 0, 300, 200));
+            pin.Show(); Native.ForceForeground(new WindowInteropHelper(pin).Handle); Pump(150);
+            pin.Closing += (_, _) => atClosing = Native.GetForegroundWindow();
+            atClosing = default;
+            pin.Close();
+            Check("closing a pin hands it over too", atClosing == hFront);
+            Native.ForceForeground(users);
+            host.StandardInput.Close();
+            if (!host.WaitForExit(3000)) host.Kill();
+        }
+
+        static int HostTwoWindows()
+        {
+            foreach (var name in new[] { "below", "front" })
+            {
+                var w = new Window { Width = 200, Height = 120, Left = -7000, Top = 100, ShowActivated = false, Title = name };
+                w.Show();
+                var h = new WindowInteropHelper(w).Handle;
+                Native.ForceForeground(h);
+                Pump(100);
+                Console.WriteLine((long)h);
+            }
+            var ui = Dispatcher.CurrentDispatcher;
+            new System.Threading.Thread(() => { Console.In.ReadToEnd(); ui.InvokeShutdown(); }) { IsBackground = true }.Start();
+            Dispatcher.Run();
+            return 0;
         }
 
         // ------------------------------------------------------------------ helpers

@@ -59,6 +59,7 @@ namespace Kadr.UI
                 if (e.ClickCount == 2) { Close(); return; }
                 try { DragMove(); } catch { }
             };
+            FocusReturn.OnClose(this);
             MouseWheel += OnWheel;
             KeyDown += (_, e) =>
             {
