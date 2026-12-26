@@ -28,6 +28,11 @@ namespace Kadr.Core
             var data = new DataObject();
             data.SetImage(img.FlattenOn(Colors.White));
             data.SetData("PNG", new MemoryStream(img.Png), false);
+            return SetClipboard(data);
+        }
+
+        static bool SetClipboard(DataObject data)
+        {
             // WPF already retries for about a second inside each call
             for (int i = 0; i < 2; i++)
             {
@@ -41,6 +46,30 @@ namespace Kadr.Core
         {
             var now = DateTime.Now;
             return L.En ? $"Screenshot {now:yyyy-MM-dd} at {now:HH.mm.ss}" : $"Снимок экрана {now:yyyy-MM-dd} в {now:HH.mm.ss}";
+        }
+
+        public static string NewVideoName()
+        {
+            var now = DateTime.Now;
+            return L.En ? $"Screen Recording {now:yyyy-MM-dd} at {now:HH.mm.ss}" : $"Запись экрана {now:yyyy-MM-dd} в {now:HH.mm.ss}";
+        }
+
+        /// <summary>A free name for a new video in the folder, which is made if missing.</summary>
+        public static string NewVideoPath(string folder)
+        {
+            Directory.CreateDirectory(folder);
+            string name = NewVideoName(), path = Path.Combine(folder, name + ".mp4");
+            for (int i = 2; File.Exists(path); i++) path = Path.Combine(folder, $"{name} ({i}).mp4");
+            using (File.Create(path)) { } // no access or a full disk shows up now, not after the recording
+            return path;
+        }
+
+        /// <summary>The file itself, as if copied in Explorer: chats and mail take it as an attachment.</summary>
+        public static bool CopyFileToClipboard(string file)
+        {
+            var data = new DataObject();
+            data.SetFileDropList(new System.Collections.Specialized.StringCollection { file });
+            return SetClipboard(data);
         }
 
         /// <summary>The chosen format, except that transparent window shots stay PNG: JPEG would paint their corners white.</summary>

@@ -51,6 +51,20 @@ namespace Kadr.Core
             // 2. selecting with the loupe
             Save(Overlay(desk).PromoSelecting(Px(640, 300, 968, 484), new Point(968, 484)), outDir, "scene_select.png");
 
+            // recording: the bar before the start, and the one while it runs
+            Save(Overlay(desk).PromoRecord(Px(264, 270, 1316, 716)), outDir, "scene_record.png");
+            var bar = new RecordingBar(true, null) { Live = true };
+            bar.ShowTime(TimeSpan.FromSeconds(83));
+            bar.ShowMic(0.35f, false, false);
+            var broot = (FrameworkElement)bar.Content;
+            bar.Content = null;
+            broot.Measure(new Size(double.PositiveInfinity, double.PositiveInfinity));
+            broot.Arrange(new Rect(broot.DesiredSize));
+            broot.UpdateLayout();
+            var brtb = new RenderTargetBitmap((int)Math.Ceiling(broot.DesiredSize.Width * 3), (int)Math.Ceiling(broot.DesiredSize.Height * 3), 288, 288, PixelFormats.Pbgra32);
+            brtb.Render(broot);
+            Save(brtb, outDir, "record_bar.png");
+
             // 3. window mode hover
             var w = new WindowInfo { Bounds = new Int32Rect(480, 220, 1600, 1000), Title = L.T("Orbit — Задачи", "Orbit — Tasks") };
             Save(Overlay(winScene).PromoWindowHover(w), outDir, "scene_window.png");

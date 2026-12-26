@@ -40,6 +40,7 @@ namespace Kadr.Capture
         readonly TextBlock _hoverTitle, _hoverSize;
         readonly Loupe _loupe;
         readonly Toolbar _toolbar;
+        RecordPanel _record;    // made when needed: a screenshot shouldn't wait for it
         readonly Grid _hint;
         readonly StackPanel _hintRow;
 
@@ -136,6 +137,7 @@ namespace Kadr.Capture
             _toolbar.SaveClicked += () => Finish(FinishAction.Save);
             _toolbar.PinClicked += () => Finish(FinishAction.Pin);
             _toolbar.CloseClicked += () => _session.Cancel();
+            _toolbar.RecordClicked += () => _session.SetRecord(true);
             _toolbar.OptionsChanged += PlaceToolbar;
             _surface.StateChanged += UpdateCursor;
 
@@ -190,6 +192,7 @@ namespace Kadr.Capture
             Native.DwmSetWindowAttribute(_hwnd, 3 /* DWMWA_TRANSITIONS_FORCEDISABLED */, ref v, 4);
             int corner = 1; // DWMWCP_DONOTROUND
             Native.DwmSetWindowAttribute(_hwnd, Native.DWMWA_WINDOW_CORNER_PREFERENCE, ref corner, 4);
+            if (Kadr.Record.RecordingSession.Current != null) Native.HideFromCapture(this); // a shot taken while filming doesn't show up in the video
             ApplyBounds();
         }
 
@@ -263,6 +266,60 @@ namespace Kadr.Capture
             if (IsActive) ShowHint();
         }
 
+        public void OnRecordChanged()
+        {
+            if (_session.Record)
+            {
+                _surface.EndTextEdit();
+                _surface.Load(Enumerable.Empty<Annotation>()); // marks belong to pictures
+                _surface.Tool = Tool.None;
+            }
+            if (_st == St.Editing)
+            {
+                HideSelectionChrome();
+                UpdateSelectionVisuals();
+                UpdateCursor();
+            }
+            else OnModeChanged();
+        }
+
+        /// <summary>Take an area as if it had just been selected with the mouse; monitor pixels.</summary>
+        public void SelectArea(Rect px)
+        {
+            HideHint();
+            _session.BeginSelection(this);
+            _st = St.Editing;
+            _sel = ClampToMonitor(px);
+            _loupe.Visibility = _hoverRect.Visibility = _hoverLabel.Visibility = Visibility.Collapsed;
+            UpdateSelectionVisuals();
+            UpdateCursor();
+        }
+
+        void StartRecording()
+        {
+            var r = SelInt();
+            _session.StartRecording(Monitor, new Int32Rect(Monitor.Bounds.X + r.X, Monitor.Bounds.Y + r.Y, r.Width, r.Height));
+        }
+
+        /// <summary>The bar that goes with the selection: markup tools for a picture, sound and start for a video.</summary>
+        GlassPanel Bar
+        {
+            get
+            {
+                if (!_session.Record) return _toolbar.Main;
+                if (_record == null)
+                {
+                    _record = new RecordPanel();
+                    _record.Panel.Visibility = Visibility.Collapsed;
+                    _record.RecordClicked += StartRecording;
+                    _record.CloseClicked += () => _session.Cancel();
+                    _record.Panel.SizeChanged += (_, _) => PlaceToolbar();
+                    _chrome.Children.Add(_record.Panel);
+                }
+                return _record.Panel;
+            }
+        }
+
         bool HasMarks => _st == St.Editing && _surface.HasContent;
 
         public void ResetToIdle()
@@ -284,15 +341,19 @@ namespace Kadr.Capture
             _sizeLabel.Visibility = Visibility.Collapsed;
             _toolbar.Main.Visibility = Visibility.Collapsed;
             _toolbar.Options.Visibility = Visibility.Collapsed;
+            if (_record != null) { _chrome.Children.Remove(_record.Panel); _record = null; } // the next one reads the settings afresh
             _toolbarShown = false;
         }
 
         void ShowHint()
         {
             _hintRow.Children.Clear();
-            var parts = _session.WindowMode
+            var parts = _session.Record
+                ? new[] { (L.T("Тяните", "Drag"), L.T("записать область", "record a region")), (L.T("Клик", "Click"), L.T("окно", "a window")), ("Enter", L.T("весь экран", "the whole screen")), (L.T("Пробел", "Space"), L.T("прошлая область", "the last area")), ("Esc", L.T("отмена", "cancel")) }
+                : _session.WindowMode
                 ? new[] { (L.T("Клик", "Click"), L.T("снимок окна", "capture window")), ("Alt", L.T("без тени", "no shadow")), (L.T("Пробел", "Space"), L.T("область", "region")), ("Esc", L.T("отмена", "cancel")) }
                 : new[] { (L.T("Тяните", "Drag"), L.T("область", "region")), (L.T("Клик", "Click"), L.T("окно", "window")), (L.T("Пробел", "Space"), L.T("снимок окна", "window shot")), ("Esc", L.T("отмена", "cancel")) };
+            if (_session.Record && _session.LastArea() == null) parts = parts.Where(p => p.Item1 != L.T("Пробел", "Space")).ToArray();
             for (int i = 0; i < parts.Length; i++)
             {
                 var (k, what) = parts[i];
@@ -311,8 +372,11 @@ namespace Kadr.Capture
             var fade = new DoubleAnimationUsingKeyFrames();
             fade.KeyFrames.Add(new DiscreteDoubleKeyFrame(0, KeyTime.FromTimeSpan(TimeSpan.Zero)));
             fade.KeyFrames.Add(new EasingDoubleKeyFrame(1, KeyTime.FromTimeSpan(TimeSpan.FromMilliseconds(200))));
-            fade.KeyFrames.Add(new DiscreteDoubleKeyFrame(1, KeyTime.FromTimeSpan(TimeSpan.FromMilliseconds(3200))));
-            fade.KeyFrames.Add(new EasingDoubleKeyFrame(0, KeyTime.FromTimeSpan(TimeSpan.FromMilliseconds(3700))));
+            if (!_session.Record) // filming is rarer and has more to choose from: there the hint stays
+            {
+                fade.KeyFrames.Add(new DiscreteDoubleKeyFrame(1, KeyTime.FromTimeSpan(TimeSpan.FromMilliseconds(3200))));
+                fade.KeyFrames.Add(new EasingDoubleKeyFrame(0, KeyTime.FromTimeSpan(TimeSpan.FromMilliseconds(3700))));
+            }
             _hint.BeginAnimation(OpacityProperty, fade);
         }
 
@@ -342,7 +406,7 @@ namespace Kadr.Capture
             if (h >= 0) return h switch { 0 or 4 => Cursors.SizeNWSE, 2 or 6 => Cursors.SizeNESW, 1 or 5 => Cursors.SizeNS, _ => Cursors.SizeWE };
             bool inside = SelDip.Contains(p);
             if (inside && _surface.Tool != Tool.None) return CursorFactory.Crosshair(_s);
-            if (inside) return Cursors.SizeAll;
+            if (inside && !(_session.Record && _sel.Width >= MonW && _sel.Height >= MonH)) return Cursors.SizeAll;
             return _surface.HasContent ? Cursors.Arrow : CursorFactory.Crosshair(_s);
         }
 
@@ -478,7 +542,7 @@ namespace Kadr.Capture
         void PlaceToolbar()
         {
             if (_st != St.Editing) return;
-            var main = _toolbar.Main;
+            var main = Bar;
             if (!_toolbarShown)
             {
                 _toolbarShown = true;
@@ -525,7 +589,7 @@ namespace Kadr.Capture
         bool OverToolbar(object src)
         {
             for (var d = src as DependencyObject; d != null; d = VisualTreeHelper.GetParent(d) ?? LogicalTreeHelper.GetParent(d))
-                if (d == _toolbar.Main || d == _toolbar.Options) return true;
+                if (d == _toolbar.Main || d == _toolbar.Options || d == _record?.Panel) return true;
             return false;
         }
 
@@ -580,7 +644,8 @@ namespace Kadr.Capture
                 }
                 if (_surface.IsEditingText) return;
             }
-            if (inside)
+            bool whole = _session.Record && _sel.Width >= MonW && _sel.Height >= MonH; // nowhere to move it: a drag picks a smaller area
+            if (inside && !whole)
             {
                 _edrag = EDrag.MoveSel;
                 _selAtStart = _sel;
@@ -725,7 +790,17 @@ namespace Kadr.Capture
 
             if (_st == St.Idle)
             {
-                if (key == Key.Space && !e.IsRepeat)
+                if (_session.Record)
+                {
+                    if (key == Key.Enter && !e.IsRepeat) { e.Handled = true; SelectArea(new Rect(0, 0, MonW, MonH)); }
+                    else if (key == Key.Space && !e.IsRepeat && _session.LastArea() is var (o, a))
+                    {
+                        e.Handled = true;
+                        o.SelectArea(new Rect(a.X - o.Monitor.Bounds.X, a.Y - o.Monitor.Bounds.Y, a.Width, a.Height));
+                        if (o != this) o.ActivateHard();
+                    }
+                }
+                else if (key == Key.Space && !e.IsRepeat)
                 {
                     e.Handled = true;
                     _session.SetWindowMode(!_session.WindowMode);
@@ -741,13 +816,15 @@ namespace Kadr.Capture
 
             // editing
             e.Handled = true;
-            if (key == Key.Enter || (ctrl && key == Key.C)) Finish(FinishAction.Copy);
+            bool arrow = key is Key.Left or Key.Right or Key.Up or Key.Down;
+            if (_session.Record && !arrow) { if (key == Key.Enter && !e.IsRepeat) StartRecording(); else e.Handled = false; }
+            else if (key == Key.Enter || (ctrl && key == Key.C)) Finish(FinishAction.Copy);
             else if (ctrl && key == Key.S) Finish(FinishAction.Save);
             else if (ctrl && key == Key.P) Finish(FinishAction.Pin);
             else if (ctrl && (key == Key.Y || (key == Key.Z && (mods & ModifierKeys.Shift) != 0))) _surface.Redo();
             else if (ctrl && key == Key.Z) _surface.Undo();
             else if (key == Key.Delete || key == Key.Back) _surface.DeleteSelected();
-            else if (key is Key.Left or Key.Right or Key.Up or Key.Down)
+            else if (arrow)
             {
                 double step = (mods & ModifierKeys.Shift) != 0 ? 10 : 1;
                 var v = key switch { Key.Left => new Vector(-step, 0), Key.Right => new Vector(step, 0), Key.Up => new Vector(0, -step), _ => new Vector(0, step) };
@@ -804,7 +881,7 @@ namespace Kadr.Capture
         System.Windows.Media.Imaging.BitmapSource RenderOffscreen()
         {
             _dim.BeginAnimation(OpacityProperty, null); _dim.Opacity = 1;
-            foreach (var el in new FrameworkElement[] { _toolbar.Main, _toolbar.Options, _hint })
+            foreach (var el in new FrameworkElement[] { _toolbar.Main, _toolbar.Options, _record?.Panel ?? _hint, _hint })
             {
                 el.BeginAnimation(OpacityProperty, null);
                 el.Opacity = 1;
@@ -832,6 +909,13 @@ namespace Kadr.Capture
             _surface.Tool = tool;
             if (selectIndex >= 0) _surface.Select(_surface.Items[selectIndex]);
             UpdateSelectionVisuals();
+            return RenderOffscreen();
+        }
+
+        public System.Windows.Media.Imaging.BitmapSource PromoRecord(Rect selPx)
+        {
+            _session.SetRecord(true);
+            SelectArea(selPx);
             return RenderOffscreen();
         }
 
