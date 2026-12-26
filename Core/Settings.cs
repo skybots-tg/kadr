@@ -13,6 +13,10 @@ namespace Kadr.Core
         public bool WindowShadow { get; set; } = true;
         /// <summary>0 — classic macOS (10 pt corners), 1 — macOS 26 (rounder).</summary>
         public int WindowCorners { get; set; } = 1;
+        /// <summary>0 — PNG, 1 — JPEG (transparent window shots stay PNG).</summary>
+        public int FileFormat { get; set; }
+        /// <summary>0 — maximum, 1 — high, 2 — compact.</summary>
+        public int JpegQuality { get; set; } = 1;
         public bool PlaySound { get; set; } = true;
         public bool ShowThumbnail { get; set; } = true;
         public bool ShowMagnifier { get; set; } = true;
@@ -31,12 +35,13 @@ namespace Kadr.Core
         public List<HotkeyBinding> Hotkeys { get; set; }
         public bool HotkeysCustomized { get; set; }
 
-        static string Dir => Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.ApplicationData), "Kadr");
+        internal static string TestDir;
+        internal static string Dir => TestDir ?? Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.ApplicationData), "Kadr");
         static string FilePath => Path.Combine(Dir, "settings.json");
 
         public static Settings Current { get; private set; } = new Settings();
 
-        static string DefaultFolder() =>
+        public static string DefaultFolder() =>
             Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.MyPictures), "Screenshots");
 
         public static void Load()
@@ -46,20 +51,32 @@ namespace Kadr.Core
                 if (File.Exists(FilePath))
                     Current = JsonSerializer.Deserialize<Settings>(File.ReadAllText(FilePath)) ?? new Settings();
             }
-            catch { Current = new Settings(); }
+            catch (Exception ex)
+            {
+                App.Log(ex);
+                Current = new Settings();
+                try { File.Copy(FilePath, FilePath + ".broken", true); } catch { } // keep the old file for a manual rescue
+            }
             if (string.IsNullOrWhiteSpace(Current.Folder)) Current.Folder = DefaultFolder();
             Kadr.Core.Hotkeys.Normalize(Current);
             L.Apply(Current.Language);
         }
 
+        /// <summary>After an uninstall nothing may write the settings back.</summary>
+        public static bool Discarded { get; set; }
+
         public static void Save()
         {
+            if (Discarded) return;
             try
             {
                 Directory.CreateDirectory(Dir);
-                File.WriteAllText(FilePath, JsonSerializer.Serialize(Current, new JsonSerializerOptions { WriteIndented = true }));
+                // write aside and swap: a power cut halfway through must not wipe the settings
+                string tmp = FilePath + ".tmp";
+                File.WriteAllText(tmp, JsonSerializer.Serialize(Current, new JsonSerializerOptions { WriteIndented = true }));
+                File.Move(tmp, FilePath, true);
             }
-            catch { }
+            catch (Exception ex) { App.Log(ex); }
         }
     }
 }

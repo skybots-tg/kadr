@@ -86,6 +86,8 @@ namespace Kadr.Editor
                 if (_tool == value) return;
                 EndTextEdit();
                 _tool = value;
+                _selected = null; // otherwise the options strip keeps describing the old mark
+                RefreshHandles();
                 StateChanged?.Invoke();
             }
         }

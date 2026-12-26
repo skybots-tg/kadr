@@ -69,6 +69,7 @@ namespace Kadr.Core
             for (int i = 0; i < bgPx.Length; i += 4) { bgPx[i] = 230; bgPx[i + 1] = 200; bgPx[i + 2] = 170; bgPx[i + 3] = 255; }
             var onBg = new PixelImage(styled.Width, styled.Height, bgPx, s).CompositeOver(styled.Pixels);
             File.WriteAllBytes(Path.Combine(dir, "window_on_bg.png"), Output.EncodePng(onBg));
+            for (int q = 0; q < 3; q++) File.WriteAllBytes(Path.Combine(dir, $"window_on_bg_{q}.jpg"), Jpeg.Encode(onBg, q));
         }
     }
 }

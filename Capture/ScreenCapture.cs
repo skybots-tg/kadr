@@ -25,6 +25,7 @@ namespace Kadr.Capture
         public string ClassName;
         public int ZOrder;
         public bool Maximized;
+        public bool CoverOnly;       // our pinned picture: can't be shot, but it does cover what is below
     }
 
     /// <summary>Everything grabbed at the instant the hotkey was pressed.</summary>
@@ -138,7 +139,8 @@ namespace Kadr.Capture
                 z++;
                 if (!IsWindowVisible(h) || IsIconic(h) || IsCloaked(h)) return true;
                 GetWindowThreadProcessId(h, out uint pid);
-                if (pid == myPid) return true;
+                bool own = pid == myPid;
+                if (own && GetWindowDisplayAffinity(h, out uint affinity) && affinity == WDA_EXCLUDEFROMCAPTURE) return true;
                 long ex = GetExStyle(h);
                 if ((ex & WS_EX_TRANSPARENT) != 0) return true;
                 bool perPixelAlpha = false;
@@ -154,7 +156,7 @@ namespace Kadr.Capture
                 if (rc.Width < 24 || rc.Height < 24) return true;
                 if (title.Length == 0 && !UntitledAllowed.Contains(cls)) return true;
                 if (title.Length == 0 && cls.StartsWith("Chrome_WidgetWin") && (rc.Width < 60 || rc.Height < 40)) return true;
-                if (perPixelAlpha) rc = TrimShadowMargin(h, rc);
+                if (perPixelAlpha && !own) rc = TrimShadowMargin(h, rc);
                 list.Add(new WindowInfo
                 {
                     Handle = h,
@@ -163,6 +165,7 @@ namespace Kadr.Capture
                     ClassName = cls,
                     ZOrder = z,
                     Maximized = IsZoomed(h),
+                    CoverOnly = own && perPixelAlpha,
                 });
                 return true;
             }, IntPtr.Zero);
@@ -239,7 +242,8 @@ namespace Kadr.Capture
 
         static PixelImage PrintWindowImage(IntPtr hwnd, Int32Rect visible)
         {
-            if (!GetWindowRect(hwnd, out RECT wr) || wr.Width <= 0 || wr.Height <= 0) return null;
+            // a hung window would never answer, and the hotkey would hang with it
+            if (IsHungAppWindow(hwnd) || !GetWindowRect(hwnd, out RECT wr) || wr.Width <= 0 || wr.Height <= 0) return null;
             IntPtr screen = GetDC(IntPtr.Zero);
             IntPtr mem = CreateCompatibleDC(screen);
             var bmi = new BITMAPINFOHEADER

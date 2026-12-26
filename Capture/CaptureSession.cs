@@ -50,7 +50,7 @@ namespace Kadr.Capture
                 _overlays.Add(o);
             }
             foreach (var o in _overlays) o.Show();
-            var focus = _overlays.First(o => o.Monitor == cursorMon);
+            var focus = _overlays.FirstOrDefault(o => o.Monitor == cursorMon) ?? _overlays[0];
             focus.ActivateHard();
         }
 
@@ -81,12 +81,13 @@ namespace Kadr.Capture
             foreach (var o in _overlays) o.CloseQuietly();
             _overlays.Clear();
             if (Current == this) Current = null;
+            App.TrimMemorySoon();
         }
 
         public WindowInfo WindowAt(int vx, int vy)
         {
             foreach (var w in Snapshot.Windows)
-                if (vx >= w.Bounds.X && vx < w.Bounds.X + w.Bounds.Width && vy >= w.Bounds.Y && vy < w.Bounds.Y + w.Bounds.Height)
+                if (!w.CoverOnly && vx >= w.Bounds.X && vx < w.Bounds.X + w.Bounds.Width && vy >= w.Bounds.Y && vy < w.Bounds.Y + w.Bounds.Height)
                     return w;
             return null;
         }

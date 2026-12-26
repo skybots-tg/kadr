@@ -52,13 +52,13 @@ namespace Kadr.UI
             var inner = new Border { CornerRadius = new CornerRadius(radius), BorderBrush = Theme.Hairline, BorderThickness = new Thickness(1), IsHitTestVisible = false };
             var outer = new Border { CornerRadius = new CornerRadius(radius + 1), BorderBrush = Theme.Brush(90, 0, 0, 0), BorderThickness = new Thickness(1), Margin = new Thickness(-1), IsHitTestVisible = false };
             Content = new Border { Padding = new Thickness(5) };
+            Children.Add(Shadow.Plate(radius, blur: 26, depth: 8, opacity: 0.32));
             Children.Add(clipHost);
             Children.Add(_tint);
             Children.Add(Content);
             Children.Add(inner);
             Children.Add(outer);
             SizeChanged += (_, _) => clipHost.Clip = new RectangleGeometry(new Rect(0, 0, ActualWidth, ActualHeight), radius, radius);
-            Effect = new DropShadowEffect { BlurRadius = 26, ShadowDepth = 8, Direction = 270, Opacity = 0.32, Color = Colors.Black };
             UseLayoutRounding = true;
         }
 
@@ -355,10 +355,13 @@ namespace Kadr.UI
                 OptionsChanged?.Invoke();
             }
             if (kind == null) return;
-            foreach (var (c, ring) in _swatches) ring.Stroke = c == _s.Color ? Brushes.White : Brushes.Transparent;
-            if (_sizeSeg != null) _sizeSeg.Selected = _s.SizeLevel;
-            if (_textSeg != null) _textSeg.Selected = (int)_s.TextStyle;
-            if (_blurSeg != null) _blurSeg.Selected = (int)_s.BlurKind;
+            // with a mark selected the strip shows (and edits) that mark, not the defaults for the next one
+            var sel = _s.Selected;
+            var color = sel?.Color ?? _s.Color;
+            foreach (var (c, ring) in _swatches) ring.Stroke = c == color ? Brushes.White : Brushes.Transparent;
+            if (_sizeSeg != null) _sizeSeg.Selected = sel?.SizeLevel ?? _s.SizeLevel;
+            if (_textSeg != null) _textSeg.Selected = (int)(sel is TextAnnotation t ? t.Style : _s.TextStyle);
+            if (_blurSeg != null) _blurSeg.Selected = (int)(sel is BlurAnnotation b ? b.Kind : _s.BlurKind);
         }
 
         public void HideOptions() => SetOptions(null);
@@ -380,8 +383,9 @@ namespace Kadr.UI
                 if (i < AnnotationSurface.Palette.Length) _s.Color = AnnotationSurface.Palette[i];
                 return true;
             }
-            if (key == Key.OemOpenBrackets) { _s.SizeLevel--; return true; }
-            if (key == Key.OemCloseBrackets) { _s.SizeLevel++; return true; }
+            int size = _s.Selected?.SizeLevel ?? _s.SizeLevel;
+            if (key == Key.OemOpenBrackets) { _s.SizeLevel = size - 1; return true; }
+            if (key == Key.OemCloseBrackets) { _s.SizeLevel = size + 1; return true; }
             Tool? t = key switch
             {
                 Key.A => Tool.Arrow, Key.R => Tool.Rect, Key.O => Tool.Ellipse, Key.E => Tool.Ellipse, Key.P => Tool.Pen,

@@ -40,6 +40,19 @@ namespace Kadr.Core
 
         public static bool IsModifier(int vk) => vk is 0x10 or 0x11 or 0x12 or 0xA0 or 0xA1 or 0xA2 or 0xA3 or 0xA4 or 0xA5 or 0x5B or 0x5C;
 
+        /// <summary>
+        /// A hotkey is taken away from every other program, so keys needed for typing and moving around only qualify
+        /// together with Ctrl, Alt or Win. Function keys, PrtSc, Pause and the like work on their own.
+        /// </summary>
+        public static bool IsUsable(int vk, Mods m)
+        {
+            if ((m & (Mods.Ctrl | Mods.Alt | Mods.Win)) != 0) return true;
+            bool typing = vk is 0x08 or 0x09 or 0x0D or 0x1B or 0x2E or (>= 0x20 and <= 0x28)
+                or (>= 0x30 and <= 0x39) or (>= 0x41 and <= 0x5A) or (>= 0x60 and <= 0x6F)
+                or (>= 0xBA and <= 0xC0) or (>= 0xDB and <= 0xDF) or 0xE2;
+            return !typing;
+        }
+
         static readonly Dictionary<int, string> Names = new()
         {
             [0x2C] = "PrtSc", [0x13] = "Pause", [0x91] = "Scroll Lock", [0x2D] = "Insert", [0x2E] = "Delete",

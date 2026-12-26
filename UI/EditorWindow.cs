@@ -22,7 +22,8 @@ namespace Kadr.UI
         readonly Grid _stage;
         readonly ScaleTransform _zoom = new();
         readonly Border _paper;
-        bool _dragging;
+        readonly Image _picture;
+        bool _dragging, _changed, _finished;
 
         public EditorWindow(CaptureResult r)
         {
@@ -37,16 +38,16 @@ namespace Kadr.UI
             Height = Math.Clamp(ih + 220, 640, Math.Max(640, wa.Height * 0.9));
             MinWidth = 820; MinHeight = 520;
             Icon = App.AppIconImage;
+            UseLayoutRounding = true;
 
-            var picture = new Image { Source = img.ScaledBitmap(), Width = iw, Height = ih, Stretch = Stretch.Fill };
-            RenderOptions.SetBitmapScalingMode(picture, BitmapScalingMode.HighQuality);
+            _picture = new Image { Source = img.ScaledBitmap(), Width = iw, Height = ih, Stretch = Stretch.Fill };
             _surface.Env = new RenderEnv { Base = img, BaseOrigin = new Point(0, 0) };
             _surface.Width = iw; _surface.Height = ih;
             _surface.Background = Brushes.Transparent; // receive mouse everywhere on the image
             _surface.Load(r.Annotations.Select(a => a.Clone()));
 
             var layers = new Grid { Width = iw, Height = ih, ClipToBounds = true };
-            layers.Children.Add(picture);
+            layers.Children.Add(_picture);
             layers.Children.Add(_surface);
 
             _paper = new Border
@@ -55,16 +56,15 @@ namespace Kadr.UI
                 LayoutTransform = _zoom,
                 HorizontalAlignment = HorizontalAlignment.Center,
                 VerticalAlignment = VerticalAlignment.Center,
-                Effect = r.IsWindow ? null : new DropShadowEffect { BlurRadius = 30, ShadowDepth = 8, Direction = 270, Opacity = 0.5 },
             };
 
             _stage = new Grid { Margin = new Thickness(40, 30, 40, 96), ClipToBounds = false };
-            _stage.Children.Add(_paper);
+            _stage.Children.Add(r.IsWindow ? _paper : Shadow.Under(_paper, 0, blur: 30, depth: 8, opacity: 0.5));
 
             _toolbar = new Toolbar(_surface, showPin: true);
             _toolbar.CopyClicked += () => Done();
             _toolbar.SaveClicked += SaveAs;
-            _toolbar.PinClicked += () => { App.PinImage(Render(), null); Close(); };
+            _toolbar.PinClicked += () => { App.PinImage(Render(), null); _finished = true; Close(); };
             _toolbar.CloseClicked += Close;
             var bottom = new StackPanel { VerticalAlignment = VerticalAlignment.Bottom, HorizontalAlignment = HorizontalAlignment.Center, Margin = new Thickness(0, 0, 0, 22) };
             _toolbar.Options.HorizontalAlignment = HorizontalAlignment.Center;
@@ -83,6 +83,9 @@ namespace Kadr.UI
             _surface.MouseLeftButtonUp += OnUp;
             _surface.StateChanged += () => _surface.Cursor = _surface.Tool == Tool.None ? Cursors.Arrow : (_surface.Tool == Tool.Text ? Cursors.IBeam : Cursors.Cross);
             PreviewKeyDown += OnKey;
+            _surface.ContentChanged += () => _changed = true;
+            Closing += (_, e) => e.Cancel = !ConfirmClose();
+            Closed += (_, _) => App.TrimMemorySoon();
             if (_surface.Tool == Tool.None) _surface.Tool = Tool.Arrow;
         }
 
@@ -99,8 +102,28 @@ namespace Kadr.UI
         void FitZoom()
         {
             double aw = Math.Max(50, _stage.ActualWidth), ah = Math.Max(50, _stage.ActualHeight);
-            double z = Math.Min(1, Math.Min(aw / _r.Base.DipWidth, ah / _r.Base.DipHeight));
+            // "actual size" is one image pixel per screen pixel, whatever monitor the shot came from
+            double actual = _r.Base.Scale / VisualTreeHelper.GetDpi(this).DpiScaleX;
+            double z = Math.Min(actual, Math.Min(aw / _r.Base.DipWidth, ah / _r.Base.DipHeight));
             _zoom.ScaleX = _zoom.ScaleY = z;
+            RenderOptions.SetBitmapScalingMode(_picture, z == actual ? BitmapScalingMode.NearestNeighbor : BitmapScalingMode.HighQuality);
+        }
+
+        /// <summary>Closing with fresh markup asks first. True: go on and close.</summary>
+        bool ConfirmClose()
+        {
+            if (_finished || App.Exiting) return true;
+            _surface.EndTextEdit();
+            if (!_changed || !_surface.CanUndo && !_surface.HasContent) return true;
+            bool file = _r.SavedPath != null && File.Exists(_r.SavedPath);
+            var w = new ConfirmWindow(
+                L.T("Сохранить пометки?", "Keep your markup?"),
+                file ? L.T("Снимок обновится в папке и в буфере обмена.", "The file in the folder and the clipboard will be updated.")
+                     : L.T("Снимок с пометками попадёт в буфер обмена.", "The marked-up shot goes to the clipboard."),
+                file ? L.T("Сохранить", "Save") : L.T("Копировать", "Copy"),
+                L.T("Не сохранять", "Discard"), L.T("Отмена", "Cancel")) { Owner = this };
+            w.ShowDialog();
+            return w.Result switch { ConfirmWindow.Answer.Keep => Keep(), ConfirmWindow.Answer.Discard => true, _ => false };
         }
 
         void OnDown(object s, MouseButtonEventArgs e)
@@ -157,22 +180,36 @@ namespace Kadr.UI
 
         void Done()
         {
+            if (!Keep()) return;
+            _finished = true;
+            Close();
+        }
+
+        /// <summary>False when the markup got neither into the clipboard nor into the file: the window must stay open then.</summary>
+        bool Keep()
+        {
             var img = Render();
-            Output.CopyToClipboard(img);
+            bool kept = Output.CopyToClipboard(img);
+            if (!kept) Welcome.ClipboardBusy();
             // keep the auto-saved file in sync with the edits
             if (_r.SavedPath != null && File.Exists(_r.SavedPath))
             {
-                try { File.WriteAllBytes(_r.SavedPath, Output.EncodePng(img)); } catch { }
+                try { Output.WriteFile(_r.SavedPath, img); kept = true; }
+                catch (Exception ex) { App.Log(ex); Welcome.ShowNotice(L.T("Файл не обновился", "The file wasn't updated"), ex.Message); }
             }
             _r.Image = img;
             _r.Annotations = _surface.CloneItems(new Vector());
-            Close();
+            return kept;
         }
 
         void SaveAs()
         {
-            var path = Output.SaveAs(Render(), this);
-            if (path != null) Close();
+            string path;
+            try { path = Output.SaveAs(Render(), this); }
+            catch (Exception ex) { App.Log(ex); Welcome.ShowNotice(L.T("Не удалось сохранить", "Couldn't save"), ex.Message); return; }
+            if (path == null) return;
+            _finished = true;
+            Close();
         }
     }
 }

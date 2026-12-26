@@ -2,12 +2,33 @@ using System;
 using System.Collections.Generic;
 using System.Threading;
 using System.Windows.Threading;
+using Microsoft.Win32;
 using static Kadr.Core.Native;
 
 namespace Kadr.Core
 {
     [Flags]
     public enum Mods { None = 0, Ctrl = 1, Shift = 2, Alt = 4, Win = 8 }
+
+    /// <summary>
+    /// Which swallowed keys are held. A key-up can get lost (lock screen, admin prompt), so a "held" key that
+    /// hasn't repeated for a while counts as released: otherwise the next press would be taken for auto-repeat.
+    /// </summary>
+    public sealed class HeldKeys
+    {
+        const uint RepeatGapMs = 1500; // Windows' longest auto-repeat delay is 1 s
+        readonly Dictionary<int, uint> _last = new();
+
+        /// <summary>True for a fresh press, false for auto-repeat.</summary>
+        public bool Press(int vk, uint time)
+        {
+            bool repeat = _last.TryGetValue(vk, out uint t) && unchecked(time - t) < RepeatGapMs;
+            _last[vk] = time;
+            return !repeat;
+        }
+
+        public bool Release(int vk) => _last.Remove(vk);
+    }
 
     /// <summary>
     /// Global hotkeys through a low-level keyboard hook running on its own thread,
@@ -17,7 +38,7 @@ namespace Kadr.Core
     {
         readonly Dispatcher _ui;
         volatile (int vk, Mods mods, Action action)[] _bindings = Array.Empty<(int, Mods, Action)>();
-        readonly HashSet<int> _swallowedDown = new();
+        readonly HeldKeys _held = new();
         volatile Action<int, Mods> _recorder;
         Thread _thread;
         uint _threadId;
@@ -39,15 +60,34 @@ namespace Kadr.Core
             {
                 _threadId = GetCurrentThreadId();
                 _proc = HookProc;
-                _hook = SetWindowsHookEx(WH_KEYBOARD_LL, _proc, GetModuleHandle(null), 0);
+                Install();
+                // Windows drops a hook silently when it answers too slowly (sleep, a fully loaded CPU): renew it
+                SetTimer(IntPtr.Zero, UIntPtr.Zero, 60_000, IntPtr.Zero);
                 ready.Set();
-                while (GetMessage(out MSG msg, IntPtr.Zero, 0, 0) > 0) { }
+                while (GetMessage(out MSG msg, IntPtr.Zero, 0, 0) > 0)
+                    if (msg.message is WM_TIMER or WM_APP) Install();
                 if (_hook != IntPtr.Zero) UnhookWindowsHookEx(_hook);
-            }) { IsBackground = true, Name = "Kadr keyboard hook" };
+            }) { IsBackground = true, Name = "Kadr keyboard hook", Priority = ThreadPriority.Highest };
             _thread.SetApartmentState(ApartmentState.STA);
             _thread.Start();
             ready.Wait(2000);
+            SystemEvents.PowerModeChanged += OnPower;
+            SystemEvents.SessionSwitch += OnSession;
         }
+
+        /// <summary>Set the hook, or replace the current one; runs on the hook thread only.</summary>
+        void Install()
+        {
+            var fresh = SetWindowsHookEx(WH_KEYBOARD_LL, _proc, GetModuleHandle(null), 0);
+            if (fresh == IntPtr.Zero) return;
+            var old = _hook;
+            _hook = fresh;
+            if (old != IntPtr.Zero) UnhookWindowsHookEx(old);
+        }
+
+        void Renew() { if (_threadId != 0) PostThreadMessage(_threadId, WM_APP, IntPtr.Zero, IntPtr.Zero); }
+        void OnPower(object s, PowerModeChangedEventArgs e) { if (e.Mode == PowerModes.Resume) Renew(); }
+        void OnSession(object s, SessionSwitchEventArgs e) { if (e.Reason is SessionSwitchReason.SessionUnlock or SessionSwitchReason.ConsoleConnect or SessionSwitchReason.RemoteConnect) Renew(); }
 
         static bool Down(int vk) => (GetAsyncKeyState(vk) & 0x8000) != 0;
 
@@ -78,7 +118,7 @@ namespace Kadr.Core
                         {
                             _recorder = null;
                             var mods = CurrentMods();
-                            _swallowedDown.Add(vk);
+                            _held.Press(vk, k.time);
                             _ui.BeginInvoke(rec, vk, mods);
                             return (IntPtr)1;
                         }
@@ -89,14 +129,14 @@ namespace Kadr.Core
                             {
                                 if (b.vk == vk && b.mods == mods)
                                 {
-                                    if (_swallowedDown.Add(vk)) // ignore auto-repeat
+                                    if (_held.Press(vk, k.time)) // ignore auto-repeat
                                         _ui.BeginInvoke(b.action, DispatcherPriority.Send);
                                     return (IntPtr)1;
                                 }
                             }
                         }
                     }
-                    else if ((msg == WM_KEYUP || msg == WM_SYSKEYUP) && _swallowedDown.Remove(vk))
+                    else if ((msg == WM_KEYUP || msg == WM_SYSKEYUP) && _held.Release(vk))
                     {
                         return (IntPtr)1;
                     }
@@ -107,6 +147,8 @@ namespace Kadr.Core
 
         public void Dispose()
         {
+            SystemEvents.PowerModeChanged -= OnPower;
+            SystemEvents.SessionSwitch -= OnSession;
             if (_threadId != 0) PostThreadMessage(_threadId, WM_QUIT, IntPtr.Zero, IntPtr.Zero);
         }
     }

@@ -33,14 +33,14 @@ namespace Kadr.Capture
         readonly Canvas _chrome = new();
         readonly Rectangle _selBorder, _selShade;
         readonly Ellipse[] _handles = new Ellipse[8];
-        readonly Border _sizeLabel;
+        readonly Grid _sizeLabel;
         readonly TextBlock _sizeText;
         readonly Rectangle _hoverRect;
-        readonly Border _hoverLabel;
+        readonly Grid _hoverLabel;
         readonly TextBlock _hoverTitle, _hoverSize;
         readonly Loupe _loupe;
         readonly Toolbar _toolbar;
-        readonly Border _hint;
+        readonly Grid _hint;
         readonly StackPanel _hintRow;
 
         St _st = St.Idle;
@@ -123,8 +123,7 @@ namespace Kadr.Capture
             _chrome.Children.Add(_loupe);
 
             _hintRow = new StackPanel { Orientation = Orientation.Horizontal };
-            _hint = Pill(_hintRow, new Thickness(12, 7, 12, 7));
-            _hint.CornerRadius = new CornerRadius(12);
+            _hint = Pill(_hintRow, new Thickness(12, 7, 12, 7), 12);
             _hint.Visibility = Visibility.Collapsed;
             _hint.IsHitTestVisible = false;
             _chrome.Children.Add(_hint);
@@ -158,17 +157,28 @@ namespace Kadr.Capture
             Deactivated += (_, _) => { _spaceHeld = false; };
         }
 
-        static Border Pill(UIElement child, Thickness pad) => new Border
+        static Grid Pill(UIElement child, Thickness pad, double radius = 8)
         {
-            Background = new SolidColorBrush(Color.FromArgb(232, 30, 30, 34)),
-            CornerRadius = new CornerRadius(8),
-            Padding = pad,
-            Child = child,
-            BorderBrush = new SolidColorBrush(Color.FromArgb(40, 255, 255, 255)),
-            BorderThickness = new Thickness(1),
-            IsHitTestVisible = false,
-            Effect = new DropShadowEffect { BlurRadius = 14, ShadowDepth = 3, Direction = 270, Opacity = 0.35 },
-        };
+            var g = Shadow.Under(new Border
+            {
+                Background = new SolidColorBrush(Color.FromArgb(232, 30, 30, 34)),
+                CornerRadius = new CornerRadius(radius),
+                Padding = pad,
+                Child = child,
+                BorderBrush = new SolidColorBrush(Color.FromArgb(40, 255, 255, 255)),
+                BorderThickness = new Thickness(1),
+            }, radius, blur: 14, depth: 3, opacity: 0.35);
+            g.IsHitTestVisible = false;
+            g.UseLayoutRounding = true;
+            return g;
+        }
+
+        /// <summary>Put an element on whole pixels: between them its text and hairlines blur.</summary>
+        void PlaceAt(UIElement el, double x, double y)
+        {
+            Canvas.SetLeft(el, Math.Round(x * _s) / _s);
+            Canvas.SetTop(el, Math.Round(y * _s) / _s);
+        }
 
         // ------------------------------------------------------------------ window plumbing
 
@@ -251,6 +261,8 @@ namespace Kadr.Capture
             if (IsActive) ShowHint();
         }
 
+        bool HasMarks => _st == St.Editing && _surface.HasContent;
+
         public void ResetToIdle()
         {
             _st = St.Idle;
@@ -293,8 +305,7 @@ namespace Kadr.Capture
             }
             _hint.Visibility = Visibility.Visible;
             _hint.Measure(new Size(double.PositiveInfinity, double.PositiveInfinity));
-            Canvas.SetLeft(_hint, (MonW / _s - _hint.DesiredSize.Width) / 2);
-            Canvas.SetTop(_hint, 28);
+            PlaceAt(_hint, (MonW / _s - _hint.DesiredSize.Width) / 2, 28);
             var fade = new DoubleAnimationUsingKeyFrames();
             fade.KeyFrames.Add(new DiscreteDoubleKeyFrame(0, KeyTime.FromTimeSpan(TimeSpan.Zero)));
             fade.KeyFrames.Add(new EasingDoubleKeyFrame(1, KeyTime.FromTimeSpan(TimeSpan.FromMilliseconds(200))));
@@ -375,8 +386,7 @@ namespace Kadr.Capture
                 _hoverLabel.Visibility = Visibility.Visible;
                 _hoverLabel.Measure(new Size(double.PositiveInfinity, double.PositiveInfinity));
                 var d = _hoverLabel.DesiredSize;
-                Canvas.SetLeft(_hoverLabel, r.X + (r.Width - d.Width) / 2);
-                Canvas.SetTop(_hoverLabel, r.Y + (r.Height - d.Height) / 2);
+                PlaceAt(_hoverLabel, r.X + (r.Width - d.Width) / 2, r.Y + (r.Height - d.Height) / 2);
             }
             else
             {
@@ -398,8 +408,7 @@ namespace Kadr.Capture
             double x = p.X + 26, y = p.Y + 26;
             if (x + w > MonW / _s - 6) x = p.X - 26 - w;
             if (y + h > MonH / _s - 6) y = p.Y - 26 - h;
-            Canvas.SetLeft(_loupe, x);
-            Canvas.SetTop(_loupe, y);
+            PlaceAt(_loupe, x, y);
         }
 
         // ------------------------------------------------------------------ selection chrome
@@ -458,7 +467,7 @@ namespace Kadr.Capture
             if (ly < 4) ly = d.Y + 6 >= 0 ? d.Y + 6 : 4;
             if (ly < 4) { lx = d.X + 8; }
             lx = Math.Clamp(lx, 4, MonW / _s - ls.Width - 4);
-            Canvas.SetLeft(_sizeLabel, lx); Canvas.SetTop(_sizeLabel, ly);
+            PlaceAt(_sizeLabel, lx, ly);
 
             _surface.Clip = new RectangleGeometry(d);
             if (_st == St.Editing) PlaceToolbar();
@@ -492,7 +501,8 @@ namespace Kadr.Capture
             if (d.Bottom + gap + sz.Height <= H - edge) { y = d.Bottom + gap; below = true; }
             else if (d.Top - gap - sz.Height >= edge) { y = d.Top - gap - sz.Height; below = false; }
             else { y = d.Bottom - gap - sz.Height; below = false; y = Math.Max(edge, y); }
-            Canvas.SetLeft(main, x); Canvas.SetTop(main, y);
+            x = Math.Round(x * _s) / _s; y = Math.Round(y * _s) / _s;
+            PlaceAt(main, x, y);
             main.SetBackdrop(_img.Bitmap, new Rect(x * _s, y * _s, sz.Width * _s, sz.Height * _s), _s);
 
             var opt = _toolbar.Options;
@@ -505,7 +515,7 @@ namespace Kadr.Capture
                 double oy = below ? y + sz.Height + 6 : y - 6 - os.Height;
                 if (below && oy + os.Height > H - edge) oy = y - 6 - os.Height;
                 if (!below && oy < edge) oy = y + sz.Height + 6;
-                Canvas.SetLeft(opt, ox); Canvas.SetTop(opt, oy);
+                PlaceAt(opt, ox, oy);
                 opt.SetBackdrop(_img.Bitmap, new Rect(ox * _s, oy * _s, os.Width * _s, os.Height * _s), _s);
             }
         }
@@ -534,6 +544,7 @@ namespace Kadr.Capture
                     if (w != null) _session.CaptureWindow(w, Settings.Current.WindowShadow && (Keyboard.Modifiers & ModifierKeys.Alt) == 0);
                     return;
                 }
+                if (_session.Active is { HasMarks: true } other && other != this) { other.Activate(); return; } // don't throw away markup on another monitor
                 _session.BeginSelection(this);
                 _st = St.Selecting;
                 _startPx = _curPx = _lastPx = px;
@@ -776,7 +787,9 @@ namespace Kadr.Capture
             if (action == FinishAction.Save)
             {
                 Topmost = false;
-                var path = Output.SaveAs(final, this);
+                string path = null;
+                try { path = Output.SaveAs(final, this); }
+                catch (Exception ex) { App.Log(ex); Welcome.ShowNotice(L.T("Не удалось сохранить", "Couldn't save"), ex.Message); }
                 Topmost = true;
                 if (path == null) { Activate(); return; }
                 result.SavedPath = path;

@@ -43,7 +43,37 @@ namespace Kadr.Core
         static string OldExe => Path.Combine(Installer.InstallDir, "Kadr.old.exe");
         static string DownloadDir => Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData), "Kadr", "update");
 
-        public static async Task<Release> FetchLatestAsync(CancellationToken ct = default)
+        /// <summary>
+        /// The latest version by where github.com redirects "releases/latest". Unlike the API it has no hourly limit
+        /// per address, which a shared or VPN address uses up quickly. Null when it can't be told.
+        /// </summary>
+        static async Task<Version> PeekLatestAsync(CancellationToken ct)
+        {
+            using var h = new HttpClientHandler { AllowAutoRedirect = false };
+            using var c = new HttpClient(h) { Timeout = TimeSpan.FromSeconds(30) };
+            c.DefaultRequestHeaders.UserAgent.ParseAdd($"Kadr/{Current}");
+            using var req = new HttpRequestMessage(HttpMethod.Head, $"https://github.com/{Repo}/releases/latest");
+            using var resp = await c.SendAsync(req, ct);
+            return VersionFromUrl(resp.Headers.Location?.ToString());
+        }
+
+        /// <summary>".../releases/tag/v1.2.3" → 1.2.3</summary>
+        public static Version VersionFromUrl(string url)
+        {
+            int i = url?.LastIndexOf("/tag/", StringComparison.Ordinal) ?? -1;
+            return i >= 0 && Version.TryParse(url.Substring(i + 5).TrimStart('v', 'V'), out var v) ? new Version(v.Major, v.Minor, Math.Max(0, v.Build)) : null;
+        }
+
+        /// <summary>The release to update to, or null when this version is the latest.</summary>
+        public static async Task<Release> FindNewerAsync(CancellationToken ct = default)
+        {
+            var peek = await PeekLatestAsync(ct);
+            if (peek != null && peek <= Current) return null;
+            var r = await FetchLatestAsync(ct);
+            return IsNewer(r) ? r : null;
+        }
+
+        static async Task<Release> FetchLatestAsync(CancellationToken ct = default)
         {
             using var resp = await Http.GetAsync($"https://api.github.com/repos/{Repo}/releases/latest", ct);
             resp.EnsureSuccessStatusCode();
