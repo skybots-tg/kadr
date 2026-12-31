@@ -50,6 +50,7 @@ namespace Kadr.Capture
         Rect _sel;              // selection in monitor pixels
         Point _startPx, _curPx, _lastPx;
         Rect _selAtStart;
+        double _barX;           // where the bar begins: it grows to the right, so that what was clicked stays under the pointer
         int _resizeHandle;
         bool _spaceHeld, _closing, _toolbarShown;
         WindowInfo _hoverWin;
@@ -97,27 +98,29 @@ namespace Kadr.Capture
             _chrome.Children.Add(_hoverRect);
             _hoverTitle = new TextBlock { Foreground = Brushes.White, FontSize = 13, FontWeight = FontWeights.SemiBold, FontFamily = KFonts.Family, TextTrimming = TextTrimming.CharacterEllipsis, MaxWidth = 360, HorizontalAlignment = HorizontalAlignment.Center };
             _hoverSize = new TextBlock { Foreground = new SolidColorBrush(Color.FromArgb(170, 255, 255, 255)), FontSize = 11.5, FontFamily = KFonts.Family, HorizontalAlignment = HorizontalAlignment.Center, Margin = new Thickness(0, 1, 0, 0) };
-            _hoverLabel = Pill(new StackPanel { Children = { _hoverTitle, _hoverSize } }, new Thickness(12, 6, 12, 7));
+            _hoverLabel = Pill(new StackPanel { Children = { _hoverTitle, _hoverSize } }, new Thickness(16, 7, 16, 8), 14);
             _hoverLabel.Visibility = Visibility.Collapsed;
             _chrome.Children.Add(_hoverLabel);
 
-            _selShade = new Rectangle { Stroke = new SolidColorBrush(Color.FromArgb(70, 0, 0, 0)), StrokeThickness = 1, IsHitTestVisible = false, Visibility = Visibility.Collapsed };
+            _selShade = new Rectangle { Stroke = new SolidColorBrush(Color.FromArgb(90, 0, 0, 0)), StrokeThickness = 1, IsHitTestVisible = false, Visibility = Visibility.Collapsed };
             _selBorder = new Rectangle { Stroke = new SolidColorBrush(Color.FromArgb(240, 255, 255, 255)), StrokeThickness = 1, IsHitTestVisible = false, Visibility = Visibility.Collapsed };
             _chrome.Children.Add(_selShade);
             _chrome.Children.Add(_selBorder);
             for (int i = 0; i < 8; i++)
             {
+                double side = i == RedHandle ? 12 : 8; // the frame looks like the sign of the program: white, with a red dot on its corner
                 _handles[i] = new Ellipse
                 {
-                    Width = 8, Height = 8, Fill = Brushes.White, Stroke = new SolidColorBrush(Color.FromArgb(90, 0, 0, 0)), StrokeThickness = 1,
+                    Width = side, Height = side, Fill = i == RedHandle ? Theme.RedInk : Brushes.White, Stroke = new SolidColorBrush(Color.FromArgb(90, 0, 0, 0)), StrokeThickness = i == RedHandle ? 0 : 1,
                     IsHitTestVisible = false, Visibility = Visibility.Collapsed,
                     Effect = new DropShadowEffect { BlurRadius = 3, ShadowDepth = 0.5, Direction = 270, Opacity = 0.35 },
                 };
                 _chrome.Children.Add(_handles[i]);
             }
 
-            _sizeText = new TextBlock { Foreground = Brushes.White, FontSize = 11.5, FontFamily = KFonts.Family, FontWeight = FontWeights.SemiBold };
-            _sizeLabel = Pill(_sizeText, new Thickness(7, 2, 7, 3));
+            _sizeText = new TextBlock { Foreground = Icons.Ink, FontSize = 12, FontFamily = KFonts.Small, FontWeight = FontWeights.SemiBold };
+            System.Windows.Documents.Typography.SetNumeralAlignment(_sizeText, FontNumeralAlignment.Tabular);
+            _sizeLabel = Pill(_sizeText, new Thickness(11, 4, 11, 5));
             _sizeLabel.Visibility = Visibility.Collapsed;
             _chrome.Children.Add(_sizeLabel);
 
@@ -125,7 +128,7 @@ namespace Kadr.Capture
             _chrome.Children.Add(_loupe);
 
             _hintRow = new StackPanel { Orientation = Orientation.Horizontal };
-            _hint = Pill(_hintRow, new Thickness(12, 7, 12, 7), 12);
+            _hint = Pill(_hintRow, new Thickness(16, 8, 18, 8), 18);
             _hint.Visibility = Visibility.Collapsed;
             _hint.IsHitTestVisible = false;
             _chrome.Children.Add(_hint);
@@ -133,13 +136,12 @@ namespace Kadr.Capture
             _toolbar = new Toolbar(_surface);
             _toolbar.Main.Visibility = Visibility.Collapsed;
             _chrome.Children.Add(_toolbar.Main);
-            _chrome.Children.Add(_toolbar.Options);
             _toolbar.CopyClicked += () => Finish(FinishAction.Copy);
             _toolbar.SaveClicked += () => Finish(FinishAction.Save);
             _toolbar.PinClicked += () => Finish(FinishAction.Pin);
             _toolbar.CloseClicked += () => _session.Cancel();
             _toolbar.RecordClicked += () => _session.SetRecord(true);
-            _toolbar.OptionsChanged += PlaceToolbar;
+            _toolbar.Resized += () => PlaceToolbar(keep: true);
             _surface.StateChanged += UpdateCursor;
 
             Content = _root;
@@ -160,15 +162,17 @@ namespace Kadr.Capture
             Deactivated += (_, _) => { _spaceHeld = false; };
         }
 
-        static Grid Pill(UIElement child, Thickness pad, double radius = 8)
+        const int RedHandle = 4; // the lower right one
+
+        static Grid Pill(UIElement child, Thickness pad, double radius = 13)
         {
             var g = Shadow.Under(new Border
             {
-                Background = new SolidColorBrush(Color.FromArgb(232, 30, 30, 34)),
+                Background = new SolidColorBrush(Color.FromArgb(226, Theme.Panel.R, Theme.Panel.G, Theme.Panel.B)),
                 CornerRadius = new CornerRadius(radius),
                 Padding = pad,
                 Child = child,
-                BorderBrush = new SolidColorBrush(Color.FromArgb(40, 255, 255, 255)),
+                BorderBrush = Theme.Edge,
                 BorderThickness = new Thickness(1),
             }, radius, blur: 14, depth: 3, opacity: 0.35);
             g.IsHitTestVisible = false;
@@ -303,7 +307,7 @@ namespace Kadr.Capture
         }
 
         /// <summary>The bar that goes with the selection: markup tools for a picture, sound and start for a video.</summary>
-        GlassPanel Bar
+        GlassRow Bar
         {
             get
             {
@@ -314,7 +318,7 @@ namespace Kadr.Capture
                     _record.Panel.Visibility = Visibility.Collapsed;
                     _record.RecordClicked += StartRecording;
                     _record.CloseClicked += () => _session.Cancel();
-                    _record.Panel.SizeChanged += (_, _) => PlaceToolbar();
+                    _record.Panel.SizeChanged += (_, _) => PlaceToolbar(keep: true);
                     _chrome.Children.Add(_record.Panel);
                 }
                 return _record.Panel;
@@ -341,7 +345,6 @@ namespace Kadr.Capture
             foreach (var h in _handles) h.Visibility = Visibility.Collapsed;
             _sizeLabel.Visibility = Visibility.Collapsed;
             _toolbar.Main.Visibility = Visibility.Collapsed;
-            _toolbar.Options.Visibility = Visibility.Collapsed;
             if (_record != null) { _chrome.Children.Remove(_record.Panel); _record = null; } // the next one reads the settings afresh
             _toolbarShown = false;
         }
@@ -507,32 +510,35 @@ namespace Kadr.Capture
         {
             var d = SelDip;
             _dimHole.Rect = d;
-            double px1 = 1 / _s;
-            _selBorder.Visibility = Visibility.Visible;
-            _selBorder.StrokeThickness = px1;
-            Canvas.SetLeft(_selBorder, d.X - px1); Canvas.SetTop(_selBorder, d.Y - px1);
-            _selBorder.Width = d.Width + 2 * px1; _selBorder.Height = d.Height + 2 * px1;
-            _selShade.Visibility = Visibility.Visible;
-            _selShade.StrokeThickness = px1;
-            Canvas.SetLeft(_selShade, d.X - 2 * px1); Canvas.SetTop(_selShade, d.Y - 2 * px1);
-            _selShade.Width = d.Width + 4 * px1; _selShade.Height = d.Height + 4 * px1;
-
             bool showHandles = _st == St.Editing;
+            double px1 = 1 / _s, line = Math.Max(1, Math.Round(1.4 * _s)) / _s;
+            void Outline(Rectangle el, double thick, double off)
+            {
+                el.Visibility = Visibility.Visible;
+                el.StrokeThickness = thick;
+                Canvas.SetLeft(el, d.X - off); Canvas.SetTop(el, d.Y - off);
+                el.Width = d.Width + 2 * off; el.Height = d.Height + 2 * off;
+                // the line stops short of the red dot
+                el.Clip = !showHandles ? null : new CombinedGeometry(GeometryCombineMode.Exclude, new RectangleGeometry(new Rect(-1, -1, el.Width + 2, el.Height + 2)), new EllipseGeometry(new Point(d.Width + off, d.Height + off), 10, 10));
+            }
+            Outline(_selBorder, line, line);
+            Outline(_selShade, px1, line + px1);
+
             var hs = HandlePoints(d);
             for (int i = 0; i < 8; i++)
             {
                 bool vis = showHandles && (i % 2 == 0 || (i % 4 == 1 ? d.Width > 60 : d.Height > 60));
                 _handles[i].Visibility = vis ? Visibility.Visible : Visibility.Collapsed;
-                Canvas.SetLeft(_handles[i], hs[i].X - 4); Canvas.SetTop(_handles[i], hs[i].Y - 4);
+                double half = _handles[i].Width / 2;
+                Canvas.SetLeft(_handles[i], hs[i].X - half); Canvas.SetTop(_handles[i], hs[i].Y - half);
             }
 
             _sizeText.Text = $"{(int)Math.Round(_sel.Width)} × {(int)Math.Round(_sel.Height)}";
             _sizeLabel.Visibility = Visibility.Visible;
             _sizeLabel.Measure(new Size(double.PositiveInfinity, double.PositiveInfinity));
             var ls = _sizeLabel.DesiredSize;
-            double lx = d.X, ly = d.Y - ls.Height - 6;
-            if (ly < 4) ly = d.Y + 6 >= 0 ? d.Y + 6 : 4;
-            if (ly < 4) { lx = d.X + 8; }
+            double lx = d.X, ly = d.Y - ls.Height - 9;
+            if (ly < 4) { lx = d.X + 9; ly = d.Y + 9; }
             lx = Math.Clamp(lx, 4, MonW / _s - ls.Width - 4);
             PlaceAt(_sizeLabel, lx, ly);
 
@@ -540,10 +546,12 @@ namespace Kadr.Capture
             if (_st == St.Editing) PlaceToolbar();
         }
 
-        void PlaceToolbar()
+        /// <param name="keep">The bar itself has changed, not the area: it stays where it begins.</param>
+        void PlaceToolbar(bool keep = false)
         {
             if (_st != St.Editing) return;
             var main = Bar;
+            keep &= _toolbarShown;
             if (!_toolbarShown)
             {
                 _toolbarShown = true;
@@ -555,42 +563,34 @@ namespace Kadr.Capture
                 main.BeginAnimation(OpacityProperty, new DoubleAnimation(1, TimeSpan.FromMilliseconds(160)));
                 tt.BeginAnimation(TranslateTransform.YProperty, new DoubleAnimation(0, TimeSpan.FromMilliseconds(260)) { EasingFunction = ease });
             }
-            main.Measure(new Size(double.PositiveInfinity, double.PositiveInfinity));
-            var sz = main.DesiredSize;
             double W = MonW / _s, H = MonH / _s;
             var d = SelDip;
-            const double gap = 12, edge = 10;
+            const double gap = 14, edge = 10;
+            main.LayoutTransform = Transform.Identity;
+            main.Measure(new Size(double.PositiveInfinity, double.PositiveInfinity));
+            if (main.DesiredSize.Width > W - 2 * edge) // a small screen: the whole bar has to be in reach
+            {
+                double k = (W - 2 * edge) / main.DesiredSize.Width;
+                main.LayoutTransform = new ScaleTransform(k, k);
+                main.Measure(new Size(double.PositiveInfinity, double.PositiveInfinity));
+            }
+            var sz = main.DesiredSize;
 
-            double x = d.X + d.Width / 2 - sz.Width / 2;
-            x = Math.Clamp(x, edge, Math.Max(edge, W - sz.Width - edge));
+            if (!keep) _barX = d.X + d.Width / 2 - sz.Width / 2;
+            double x = Math.Clamp(_barX, edge, Math.Max(edge, W - sz.Width - edge));
             double y;
-            bool below;
-            if (d.Bottom + gap + sz.Height <= H - edge) { y = d.Bottom + gap; below = true; }
-            else if (d.Top - gap - sz.Height >= edge) { y = d.Top - gap - sz.Height; below = false; }
-            else { y = d.Bottom - gap - sz.Height; below = false; y = Math.Max(edge, y); }
+            if (d.Bottom + gap + sz.Height <= H - edge) y = d.Bottom + gap;
+            else if (d.Top - gap - sz.Height >= edge) y = d.Top - gap - sz.Height;
+            else y = Math.Max(edge, d.Bottom - gap - sz.Height);
             x = Math.Round(x * _s) / _s; y = Math.Round(y * _s) / _s;
             PlaceAt(main, x, y);
-            main.SetBackdrop(_img.Bitmap, new Rect(x * _s, y * _s, sz.Width * _s, sz.Height * _s), _s);
-
-            var opt = _toolbar.Options;
-            if (opt.Visibility == Visibility.Visible)
-            {
-                opt.Measure(new Size(double.PositiveInfinity, double.PositiveInfinity));
-                var os = opt.DesiredSize;
-                double ox = Math.Clamp(x + sz.Width / 2 - os.Width / 2, edge, Math.Max(edge, W - os.Width - edge));
-                // away from the selection when there is room, otherwise the other side of the bar
-                double oy = below ? y + sz.Height + 6 : y - 6 - os.Height;
-                if (below && oy + os.Height > H - edge) oy = y - 6 - os.Height;
-                if (!below && oy < edge) oy = y + sz.Height + 6;
-                PlaceAt(opt, ox, oy);
-                opt.SetBackdrop(_img.Bitmap, new Rect(ox * _s, oy * _s, os.Width * _s, os.Height * _s), _s);
-            }
+            main.SetBackdrop(_img.Bitmap, x * _s, y * _s, _s);
         }
 
         bool OverToolbar(object src)
         {
             for (var d = src as DependencyObject; d != null; d = VisualTreeHelper.GetParent(d) ?? LogicalTreeHelper.GetParent(d))
-                if (d == _toolbar.Main || d == _toolbar.Options || d == _record?.Panel) return true;
+                if (d == _toolbar.Main || d == _record?.Panel) return true;
             return false;
         }
 
@@ -621,6 +621,7 @@ namespace Kadr.Capture
             }
 
             if (_st != St.Editing) return;
+            _toolbar.CloseChoice();
 
             // annotation handles take priority, then selection handles, then drawing
             bool inside = SelDip.Contains(p);
@@ -882,7 +883,7 @@ namespace Kadr.Capture
         System.Windows.Media.Imaging.BitmapSource RenderOffscreen()
         {
             _dim.BeginAnimation(OpacityProperty, null); _dim.Opacity = 1;
-            foreach (var el in new FrameworkElement[] { _toolbar.Main, _toolbar.Options, _record?.Panel ?? _hint, _hint })
+            foreach (var el in new FrameworkElement[] { _toolbar.Main, _record?.Panel, _hint }.Where(e => e != null))
             {
                 el.BeginAnimation(OpacityProperty, null);
                 el.Opacity = 1;
@@ -904,6 +905,7 @@ namespace Kadr.Capture
 
         public System.Windows.Media.Imaging.BitmapSource PromoEditing(Rect selPx, System.Collections.Generic.IEnumerable<Annotation> items, Tool tool, int selectIndex = -1)
         {
+            _toolbar.Motion = false;
             _st = St.Editing;
             _sel = selPx;
             _surface.Load(items);

@@ -8,6 +8,8 @@ namespace Kadr.Editor
     public static class KFonts
     {
         public static readonly FontFamily Family = new FontFamily("Segoe UI Variable Display, Segoe UI");
+        /// <summary>The cut of the same typeface for small captions.</summary>
+        public static readonly FontFamily Small = new FontFamily("Segoe UI Variable Text, Segoe UI");
         public static readonly Typeface UiBold = new Typeface(Family, FontStyles.Normal, FontWeights.Bold, FontStretches.Normal);
         public static readonly Typeface UiSemibold = new Typeface(Family, FontStyles.Normal, FontWeights.SemiBold, FontStretches.Normal);
     }

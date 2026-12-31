@@ -56,7 +56,7 @@ namespace Kadr.UI
     /// <summary>A thin outline just outside the filmed area: only the outline exists, the middle is open to clicks.</summary>
     public sealed class RecordingFrame : FloatingWindow
     {
-        readonly SolidColorBrush _color = new(RecordPanel.Red);
+        readonly SolidColorBrush _color = new(Theme.Red);
 
         public RecordingFrame() : base(transparent: false, clickThrough: true) { Background = _color; }
 
@@ -73,7 +73,7 @@ namespace Kadr.UI
             MoveTo(area.X - t, area.Y - t, w, h);
         }
 
-        public bool Paused { set => _color.Color = value ? Color.FromRgb(255, 204, 0) : RecordPanel.Red; }
+        public bool Paused { set => _color.Color = value ? Color.FromRgb(142, 142, 147) : Theme.Red; }
     }
 
     /// <summary>3, 2, 1 in the middle of the area. A click starts right away.</summary>
@@ -88,7 +88,7 @@ namespace Kadr.UI
 
         public CountdownWindow()
         {
-            var disc = new Border { Width = Size, Height = Size, CornerRadius = new CornerRadius(Size / 2), Background = new SolidColorBrush(Color.FromArgb(225, 30, 30, 34)), BorderBrush = new SolidColorBrush(Color.FromArgb(50, 255, 255, 255)), BorderThickness = new Thickness(1), Child = _digit, Cursor = Cursors.Hand, ToolTip = L.T("Начать сразу", "Start now") };
+            var disc = new Border { Width = Size, Height = Size, CornerRadius = new CornerRadius(Size / 2), Background = new SolidColorBrush(Color.FromArgb(225, Theme.Panel.R, Theme.Panel.G, Theme.Panel.B)), BorderBrush = Theme.Edge, BorderThickness = new Thickness(1), Child = _digit, Cursor = Cursors.Hand, ToolTip = L.T("Начать сразу", "Start now") };
             var host = Shadow.Under(disc, Size / 2, blur: 26, depth: 4, opacity: 0.4);
             host.Margin = new Thickness(Pad);
             Content = host;
@@ -135,16 +135,43 @@ namespace Kadr.UI
         }
     }
 
+    /// <summary>The voice as it is being recorded: the last second and a half, the newest on the right.</summary>
+    sealed class Wave : FrameworkElement
+    {
+        const int Bars = 15;
+        const double Thick = 2.5, Tall = 22;
+        readonly float[] _levels = new float[Bars];
+
+        public Wave() { Width = Bars * 2 * Thick - Thick; Height = Tall; IsHitTestVisible = false; }
+
+        public void Push(float level)
+        {
+            Array.Copy(_levels, 1, _levels, 0, Bars - 1);
+            _levels[^1] = level;
+            InvalidateVisual();
+        }
+
+        protected override void OnRender(DrawingContext dc)
+        {
+            for (int i = 0; i < Bars; i++)
+            {
+                double h = Thick + (Tall - Thick) * Math.Min(1, Math.Sqrt(_levels[i]) * 1.2); // quiet speech should move it too
+                dc.DrawRoundedRectangle(Icons.Ink, null, new Rect(i * 2 * Thick, (Tall - h) / 2, Thick, h), Thick / 2, Thick / 2);
+            }
+        }
+    }
+
     /// <summary>Time, pause and stop, floating by the filmed area; can be dragged out of the way.</summary>
     public sealed class RecordingBar : FloatingWindow
     {
-        const double Pad = 18;
-        readonly Border _card;
-        readonly Ellipse _dot = new() { Width = 10, Height = 10, Fill = new SolidColorBrush(RecordPanel.Red), Margin = new Thickness(9, 0, 8, 0), VerticalAlignment = VerticalAlignment.Center };
-        readonly TextBlock _time = new() { Text = "0:00", Foreground = Brushes.White, FontSize = 13.5, FontWeight = FontWeights.SemiBold, FontFamily = KFonts.Family, MinWidth = 38, Margin = new Thickness(0, 0, 6, 1), VerticalAlignment = VerticalAlignment.Center };
+        const double Pad = 26;
+        static readonly Brush Resting = Theme.Brush(255, 142, 142, 147);
+        readonly GlassPanel _card = new();
+        readonly Ellipse _dot = new() { Width = 13, Height = 13, Fill = Theme.RedInk, Margin = new Thickness(11, 0, 9, 0), VerticalAlignment = VerticalAlignment.Center };
+        readonly TextBlock _time = new() { Text = "0:00", Foreground = Icons.Ink, FontSize = 16, FontWeight = FontWeights.SemiBold, FontFamily = KFonts.Family, MinWidth = 33, Margin = new Thickness(0, 0, 10, 1), VerticalAlignment = VerticalAlignment.Center };
         readonly ToolButton _pause, _stop, _mic;
         readonly ToolButton _drop;
-        readonly Rectangle _micLevel = new() { Fill = new SolidColorBrush(Color.FromRgb(52, 199, 89)), VerticalAlignment = VerticalAlignment.Bottom, Height = 0, RadiusX = 1.5, RadiusY = 1.5, Width = 3 };
+        readonly Wave _wave = new() { Margin = new Thickness(6, 0, 0, 0) };
         readonly ContentControl _micIcon = new() { Focusable = false }, _pauseIcon = new() { Focusable = false };
         DispatcherTimer _sure;
         bool _live, _over;
@@ -154,37 +181,35 @@ namespace Kadr.UI
 
         public RecordingBar(bool mic, string stopKeys)
         {
+            System.Windows.Documents.Typography.SetNumeralAlignment(_time, FontNumeralAlignment.Tabular);
             var row = new StackPanel { Orientation = Orientation.Horizontal };
             row.Children.Add(_dot);
             row.Children.Add(_time);
             if (mic)
             {
-                var content = new StackPanel { Orientation = Orientation.Horizontal };
-                _micIcon.Content = Icons.Make(Icons.Mic, 16);
-                content.Children.Add(_micIcon);
-                content.Children.Add(new Border { Width = 3, Height = 14, CornerRadius = new CornerRadius(1.5), Background = Theme.Hover, Margin = new Thickness(3, 0, 0, 0), Child = _micLevel });
-                _mic = new ToolButton(content, L.T("Выключить микрофон", "Mute the microphone"), 36);
+                _micIcon.Content = Icons.Make(Icons.Mic, 18, null, 1.6);
+                _mic = new ToolButton(new StackPanel { Orientation = Orientation.Horizontal, Margin = new Thickness(8, 0, 12, 0), Children = { _micIcon, _wave } }, L.T("Выключить микрофон", "Mute the microphone"), double.NaN);
                 _mic.Click += () => MicClicked?.Invoke();
                 row.Children.Add(_mic);
             }
-            _pauseIcon.Content = Icons.Make(Icons.Pause, 16, thickness: 2.6);
+            _pauseIcon.Content = PauseLook(false);
             _pause = new ToolButton(_pauseIcon, L.T("Пауза", "Pause"));
             _pause.Click += () => PauseClicked?.Invoke();
             row.Children.Add(_pause);
 
-            var stop = new Rectangle { Width = 12, Height = 12, RadiusX = 2.5, RadiusY = 2.5, Fill = new SolidColorBrush(RecordPanel.Red) };
+            var stop = new Rectangle { Width = 14, Height = 14, RadiusX = 3.5, RadiusY = 3.5, Fill = Theme.RedInk };
             _stop = new ToolButton(stop, L.T("Закончить и сохранить", "Finish and save") + (stopKeys == null ? "" : " — " + stopKeys));
             _stop.Click += () => StopClicked?.Invoke();
             row.Children.Add(_stop);
 
-            _drop = new ToolButton(Icons.Make(Icons.Trash, 16), L.T("Удалить запись", "Discard the recording"));
+            _drop = new ToolButton(Icons.Tool(Icons.Trash), L.T("Удалить запись", "Discard the recording"));
             _drop.Click += AskDrop;
             row.Children.Add(_drop);
 
-            _card = new Border { Background = new SolidColorBrush(Color.FromArgb(244, 30, 30, 34)), CornerRadius = new CornerRadius(12), BorderBrush = new SolidColorBrush(Color.FromArgb(46, 255, 255, 255)), BorderThickness = new Thickness(1), Padding = new Thickness(4), Child = row, Cursor = Cursors.SizeAll };
-            var host = Shadow.Under(_card, 12, blur: 22, depth: 5, opacity: 0.4);
-            host.Margin = new Thickness(Pad);
-            Content = host;
+            _card.Content.Child = row;
+            _card.Cursor = Cursors.SizeAll;
+            _card.Margin = new Thickness(Pad);
+            Content = new Grid { Children = { _card } };
             SizeToContent = SizeToContent.WidthAndHeight;
             _card.MouseLeftButtonDown += Grab;
             _card.MouseMove += Drag;
@@ -194,6 +219,8 @@ namespace Kadr.UI
             _card.MouseLeave += (_, _) => UpdateOpacity();
             Live = false;
         }
+
+        static FrameworkElement PauseLook(bool paused) => paused ? Icons.Solid(Icons.Play, 17) : Icons.Make(Icons.Pause, 20, null, 2.5);
 
         /// <summary>False while counting down: there is nothing to pause or save yet.</summary>
         public bool Live
@@ -212,19 +239,20 @@ namespace Kadr.UI
 
         public void ShowPaused(bool paused)
         {
-            _pauseIcon.Content = paused ? Icons.Solid(Icons.Play, 15) : Icons.Make(Icons.Pause, 16, thickness: 2.6);
+            _pauseIcon.Content = PauseLook(paused);
             _pause.ToolTip = paused ? L.T("Продолжить", "Resume") : L.T("Пауза", "Pause");
-            _dot.Fill = new SolidColorBrush(paused ? Color.FromRgb(255, 204, 0) : RecordPanel.Red);
+            _dot.Fill = paused ? Resting : Theme.RedInk;
         }
 
         public void ShowMic(float level, bool muted, bool broken)
         {
             if (_mic == null) return;
-            _micLevel.Height = 14 * Math.Min(1, Math.Sqrt(level) * 1.2); // quiet speech should move it too
             bool off = muted || broken;
+            _wave.Push(off ? 0 : level);
             if (_micIcon.Tag is bool was && was == off) return;
             _micIcon.Tag = off;
-            _micIcon.Content = Icons.Make(off ? Icons.MicOff : Icons.Mic, 16, off ? Theme.Muted : null);
+            _micIcon.Content = Icons.Make(off ? Icons.MicOff : Icons.Mic, 18, off ? Theme.Muted : null, 1.6);
+            _wave.Opacity = off ? 0.4 : 1;
             _mic.ToolTip = broken ? L.T("Микрофон недоступен", "The microphone is unavailable") : muted ? L.T("Включить микрофон", "Unmute the microphone") : L.T("Выключить микрофон", "Mute the microphone");
         }
 
@@ -232,8 +260,7 @@ namespace Kadr.UI
         {
             Live = false;
             _sure?.Stop();
-            _drop.Visibility = Visibility.Collapsed;
-            if (_mic != null) _mic.Enabled = false;
+            foreach (var b in new[] { _mic, _pause, _stop, _drop }) if (b != null) b.Visibility = Visibility.Collapsed;
             _time.Text = L.T("Сохраняю…", "Saving…");
         }
 
@@ -241,14 +268,18 @@ namespace Kadr.UI
         void AskDrop()
         {
             if (!_live || _sure != null) { _sure?.Stop(); DropClicked?.Invoke(); return; }
-            _drop.Width = 82;
-            _drop.Child = new TextBlock { Text = L.T("Удалить?", "Discard?"), Foreground = Brushes.White, FontSize = 12.5, FontWeight = FontWeights.SemiBold, FontFamily = KFonts.Family, HorizontalAlignment = HorizontalAlignment.Center, VerticalAlignment = VerticalAlignment.Center, Margin = new Thickness(0, 0, 0, 1) };
+            var ask = Theme.Label(L.T("Удалить?", "Discard?"));
+            ask.Margin = new Thickness(13, 0, 12, 1);
+            _drop.Width = double.NaN;
+            _drop.Child = ask;
+            _drop.Active = true;
             _sure = new DispatcherTimer { Interval = TimeSpan.FromSeconds(3) };
             _sure.Tick += (_, _) =>
             {
                 _sure.Stop(); _sure = null;
-                _drop.Width = 32;
-                var icon = Icons.Make(Icons.Trash, 16);
+                _drop.Width = 36;
+                _drop.Active = false;
+                var icon = Icons.Tool(Icons.Trash);
                 icon.HorizontalAlignment = HorizontalAlignment.Center; icon.VerticalAlignment = VerticalAlignment.Center;
                 _drop.Child = icon;
             };
