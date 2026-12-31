@@ -878,7 +878,7 @@ namespace Kadr.Capture
 
         // ------------------------------------------------------------------ promo rendering (README images)
 
-        System.Windows.Media.Imaging.BitmapSource RenderOffscreen()
+        System.Windows.Media.Imaging.BitmapSource RenderOffscreen(Action before = null)
         {
             _dim.BeginAnimation(OpacityProperty, null); _dim.Opacity = 1;
             foreach (var el in new FrameworkElement[] { _toolbar.Main, _toolbar.Options, _record?.Panel ?? _hint, _hint })
@@ -895,6 +895,7 @@ namespace Kadr.Capture
                 _root.UpdateLayout();
                 if (_st == St.Editing) PlaceToolbar();
             }
+            before?.Invoke();
             var rtb = new System.Windows.Media.Imaging.RenderTargetBitmap((int)MonW, (int)MonH, 96 * _s, 96 * _s, PixelFormats.Pbgra32);
             rtb.Render(_root);
             rtb.Freeze();
@@ -926,6 +927,42 @@ namespace Kadr.Capture
             UpdateSelectionVisuals();
             ShowLoupe(cursorDip);
             return RenderOffscreen();
+        }
+
+        /// <summary>One moment of a film: the overlay as it looks with this much selected, drawn and typed.</summary>
+        internal System.Windows.Media.Imaging.BitmapSource PromoMoment(PromoFilm.Moment m)
+        {
+            _hint.Visibility = _loupe.Visibility = _hoverRect.Visibility = _hoverLabel.Visibility = Visibility.Collapsed;
+            _hoverWin = null;
+            var cursor = new Point(m.Cursor[0], m.Cursor[1]);
+            if (m.Phase == "idle")
+            {
+                ResetToIdle();
+                ShowHint();
+                UpdateIdleHover(cursor);
+            }
+            else
+            {
+                _st = m.Phase == "select" ? St.Selecting : St.Editing;
+                _sel = new Rect(Math.Round(m.Sel[0] * _s), Math.Round(m.Sel[1] * _s), Math.Round(m.Sel[2] * _s), Math.Round(m.Sel[3] * _s));
+                if (_st == St.Selecting) ShowLoupe(cursor);
+                else
+                {
+                    var items = m.Items();
+                    _surface.Load(items);
+                    _surface.Tool = Enum.Parse<Tool>(m.Tool ?? "None");
+                    _surface.Select(m.Picked && items.Count > 0 ? _surface.Items[^1] : null);
+                }
+                UpdateSelectionVisuals();
+            }
+            return RenderOffscreen(() =>
+            {
+                _dim.Opacity = m.Dim;
+                _hint.Opacity = m.Dim;
+                _toolbar.Main.Opacity = Math.Clamp(m.Bar, 0, 1);
+                _toolbar.Main.RenderTransform = new TranslateTransform(0, m.BarShift);
+                _toolbar.Options.Opacity = Math.Clamp(m.Bar, 0, 1);
+            });
         }
 
         public System.Windows.Media.Imaging.BitmapSource PromoWindowHover(WindowInfo w)

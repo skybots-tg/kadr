@@ -1,0 +1,146 @@
+<!doctype html>
+<html>
+<head>
+<meta charset="utf-8">
+<!-- The camera, the pointer, the keys. film.moments() lists what Kadr has to draw, film.seek(frame) shows any frame. -->
+<style>
+  * { box-sizing: border-box; margin: 0; padding: 0; }
+  html, body { width: 1920px; height: 1080px; overflow: hidden; background: #000; }
+  #cam { position: absolute; left: 0; top: 0; width: 1600px; height: 900px; transform-origin: 0 0; }
+  #cam > * { position: absolute; left: 0; top: 0; }
+  iframe, #kadr { width: 1600px; height: 900px; border: 0; display: block; }
+  #caret { width: 2px; background: #1b1c1e; }
+  .cur { transform-origin: 0 0; }
+  #arrow { filter: drop-shadow(0 1.5px 2px rgba(0,0,0,.35)); }
+  .cap { position: absolute; left: 50%; bottom: 32px; display: flex; align-items: center; gap: 12px; padding: 13px 26px 13px 14px; border-radius: 20px; background: rgba(24,25,28,.94); box-shadow: 0 0 0 1px rgba(255,255,255,.10), 0 14px 36px rgba(0,0,0,.34); color: #fff; font: 600 30px "Segoe UI Variable Display", "Segoe UI"; white-space: nowrap; letter-spacing: -.1px; }
+  .cap span { margin-left: 8px; }
+  .cap.bare { padding: 13px 28px; } .cap.bare span { margin: 0; line-height: 58px; }
+  #again { position: absolute; left: 0; top: 0; width: 1920px; height: 1080px; opacity: 0; }
+  .key { min-width: 60px; height: 58px; padding: 0 17px; border-radius: 12px; display: grid; place-items: center; background: #f4f5f6; color: #1b1c1e; font: 600 25px "Segoe UI Variable Text", "Segoe UI"; box-shadow: 0 5px 0 #b3b8bc; }
+</style>
+</head>
+<body>
+<div id="cam">
+  <iframe id="desk"></iframe>
+  <img id="kadr">
+  <div id="caret"></div>
+  <svg id="cross" class="cur" width="25" height="25" viewBox="0 0 25 25"><g fill="none"><path d="M12.500 1.500v8M12.500 15.500v8M1.500 12.500h8M15.500 12.500h8" stroke="rgba(255,255,255,.9)" stroke-width="3"/><path d="M12.500 1.500v8M12.500 15.500v8M1.500 12.500h8M15.500 12.500h8" stroke="#141414" stroke-width="1"/></g></svg>
+  <svg id="arrow" class="cur" width="20" height="28" viewBox="0 0 20 28"><path d="M1.200 1.200v20.300l4.700-4.500 3.300 7.600 3.500-1.500-3.300-7.500h6.600z" fill="#fff" stroke="#111" stroke-width="1.300" stroke-linejoin="round"/></svg>
+</div>
+<div id="caps"></div>
+<img id="again">
+<script>
+const q = new URLSearchParams(location.search), ru = q.get('lang') === 'ru', L = (en, r) => ru ? r : en;
+const FPS = 60, W = 1920, H = 1080, clamp = (x, a = 0, b = 1) => Math.min(b, Math.max(a, x));
+const part = (t, a, b) => clamp((t - a) / (b - a));
+const ease = x => x * x * x * (10 + x * (6 * x - 15));                              // starts and ends at rest
+const glide = x => 1 - Math.pow(1 - x, 4);
+const back = x => { const y = 1 - x; return 1 - (y * y * y - y * .3 * Math.sin(y * Math.PI)); }; // WPF's BackEase, as in the program
+const spring = x => x <= 0 ? 0 : x >= 1 ? 1 : 1 - Math.exp(-7 * x) * Math.cos(8.5 * x);
+const mix = (a, b, k) => a.map((v, i) => v + (b[i] - v) * k), r2 = x => Math.round(x * 100) / 100;
+
+// ---------------------------------------------------------------- the scenario, in seconds and screen units
+const T = { freeze: .55, down: 1.15, up: 2.02, keyA: 2.40, a0: 2.72, a1: 3.24, b0: 3.42, b1: 3.80, keyT: 4.02, click: 4.32, type0: 4.42, copy: 5.62, focus: 6.42, paste: 6.62, dots: 6.98, reply: 7.46, pull: 8.2, wide: 9.05, again: 9.3, end: 9.7 };
+const TEXT = L('This one?', 'Вот этот?'), step = .072;
+const S = [472, 176], E = [1138, 640], SEL = [S[0], S[1], E[0] - S[0], E[1] - S[1]];
+const A = [942, 474], B = [790, 414], MID = [858, 466], AT = [900, 508];
+const COPY = [1012, 672], INPUT = [262, 748];
+const typed = t => TEXT.slice(0, clamp(Math.floor((t - T.type0) / step) + 1, 0, TEXT.length));
+
+const path = [ // from, to, start, end, sideways bend
+  [[846, 520], [812, 492], 0, .52, 6], [[812, 492], S, .60, 1.10, 50], [S, E, T.down, T.up - .03, 0], [E, A, T.up + .12, T.a0 - .04, 40], [A, B, T.a0, T.a1, 0],
+  [B, null, T.a1 + .04, T.b0 - .02, 0], [null, MID, T.b0, T.b1, 0], [MID, AT, T.b1 + .08, T.click - .06, 0], [AT, COPY, 5.14, T.copy - .1, -30], [COPY, INPUT, T.copy + .1, T.focus - .06, 60] ];
+const chord = mix(A, B, .5); for (const p of path) { p[0] ??= chord; p[1] ??= chord; }
+function pointer(t) {
+  let at = path[0][0];
+  for (const [a, b, t0, t1, bend] of path) {
+    if (t < t0) break;
+    const k = ease(part(t, t0, t1)), d = [b[0] - a[0], b[1] - a[1]], n = Math.hypot(...d) || 1, s = Math.sin(k * Math.PI) * bend;
+    at = [a[0] + d[0] * k - d[1] / n * s, a[1] + d[1] * k + d[0] / n * s];
+  }
+  return at;
+}
+// time, centre, how much of the screen's width is in view
+const shots = [[0, 800, 450, 1600], [.6, 800, 450, 1600], [2.0, 800, 490, 1262], [3.9, 806, 491, 1232], [5.4, 812, 492, 1220], [5.72, 812, 492, 1220], [6.5, 426, 600, 850], [T.pull, 414, 598, 826], [T.wide, 800, 450, 1600], [T.end, 800, 450, 1600]];
+function camera(t) {
+  let i = 0; while (i < shots.length - 2 && t > shots[i + 1][0]) i++;
+  const a = shots[i], b = shots[i + 1], slow = i === 2 || i === 3 || i === 6, k = slow ? part(t, a[0], b[0]) : ease(part(t, a[0], b[0]));
+  const w = Math.exp(Math.log(a[3]) + (Math.log(b[3]) - Math.log(a[3])) * k), h = w * 9 / 16, zoom = b[3] - a[3];
+  const c = mix([a[1], a[2]], [b[1], b[2]], Math.abs(zoom) > a[3] * .15 ? (w - a[3]) / zoom : k); // zooming towards one point, not along a curve
+  return { x: clamp(c[0] - w / 2, 0, 1600 - w), y: clamp(c[1] - h / 2, 0, 900 - h), z: W / w };
+}
+const captions = [ // keys, text, in, pressed, out
+  [['PrtSc'], L('The screen freezes', 'Экран замирает'), .12, .46, 1.92], [['A'], L('Arrow', 'Стрелка'), 2.12, T.keyA, 3.80], [['T'], L('Text', 'Подпись'), 3.84, T.keyT, 5.30],
+  [[], L('Copied', 'Скопировано'), T.copy + .06, 99, 6.36], [['Ctrl', 'V'], L('Paste it anywhere', 'Вставляйте куда угодно'), 6.38, T.paste - .06, 8.3] ];
+
+// ---------------------------------------------------------------- what Kadr draws
+function moment(t) {
+  if (t < T.freeze || t >= T.copy) return null;
+  const px = p => p.map(v => Math.round(v * 2.5) / 2.5), c = px(pointer(t));
+  if (t < T.down) return { phase: 'idle', cursor: c, dim: r2(part(t, T.freeze, T.freeze + .14)) };
+  if (t < T.up) return { phase: 'select', cursor: c, sel: [S[0], S[1], r2(Math.max(.4, c[0] - S[0])), r2(Math.max(.4, c[1] - S[1]))] };
+  const m = { phase: 'edit', cursor: [0, 0], sel: SEL, bar: r2(part(t, T.up, T.up + .16)), barShift: r2(8 * (1 - back(part(t, T.up, T.up + .26)))) };
+  if (t >= T.keyA) m.tool = t < T.keyT ? 'Arrow' : 'Text';
+  if (t >= T.a0 + .05) {
+    m.arrow = [...A, ...(t < T.a1 ? c : B)]; m.picked = t < T.keyT;
+    if (t >= T.b0) m.arrow.push(...(t < T.b1 ? c : MID));
+  }
+  if (t >= T.click) { m.textAt = [AT[0] - 2, AT[1] - 32 * .68]; m.text = t < T.type0 ? '' : typed(t); m.picked = true; }
+  return m;
+}
+const N = Math.round(T.end * FPS), names = new Map(), plan = [];
+for (let f = 0; f < N; f++) {
+  const m = moment(f / FPS); if (!m) { plan.push(null); continue; }
+  const k = JSON.stringify(m); if (!names.has(k)) names.set(k, { file: `k${String(names.size).padStart(4, '0')}.jpg`, ...m });
+  plan.push(names.get(k).file);
+}
+
+const $ = id => document.getElementById(id), box = $('caps');
+const caps = captions.map(([keys, text]) => { const d = document.createElement('div'); d.className = 'cap' + (keys.length ? '' : ' bare'); d.innerHTML = keys.map(k => `<div class="key">${k}</div>`).join('') + `<span>${text}</span>`; box.append(d); return d; });
+let carets = {}, shown = null;
+
+window.film = {
+  frames: N, fps: FPS, freeze: T.freeze,
+  job: () => ({ windows: [[452, 36, 1112, 796], [36, 96, 392, 680]], moments: [...names.values()], result: { cursor: [0, 0], sel: SEL, arrow: [...A, ...B, ...MID], textAt: [AT[0] - 2, AT[1] - 32 * .68], text: TEXT } }),
+  async load(dir) {
+    const fr = $('desk'); await new Promise(r => { fr.onload = r; fr.src = 'desk.html?lang=' + (ru ? 'ru' : 'en'); });
+    if (dir) { carets = await (await fetch(dir + '/carets.json')).json(); this.dir = dir; }
+    await fr.contentWindow.desk.load(dir && '/' + dir + '/shot.png'); await document.fonts.ready;
+  },
+  desk(t) {
+    return { water: t < T.freeze ? t : t < T.copy ? T.freeze : t - (T.copy - T.freeze), time: t, pic: spring(part(t, T.paste, T.paste + .75)), dots: spring(part(t, T.dots, T.dots + .5)), reply: spring(part(t, T.reply, T.reply + .7)),
+      focus: t > T.focus, caret: (t - T.focus) % 1 < .55 };
+  },
+  // the end melts into the first frame, so the film can go round
+  async loop(first) { $('again').src = first; await $('again').decode(); },
+  async seek(f) {
+    const t = f / FPS, c = camera(t), p = pointer(t);
+    $('again').style.opacity = ease(part(t, T.again, T.end));
+    $('desk').contentWindow.desk.set(this.desk(t));
+    $('cam').style.transform = `scale(${c.z}) translate(${-c.x}px, ${-c.y}px)`;
+    const last = Math.ceil(T.copy * FPS) - 1, leave = part(f - last, 0, 6); // the overlay goes out in a tenth of a second: at once it looks like a flash
+    const file = plan[f] ?? (f > last && leave < 1 ? plan[last] : null), k = $('kadr'); k.style.opacity = 1 - leave;
+    if (file && this.dir) { if (shown !== file) { k.src = `${this.dir}/${file}`; await k.decode(); shown = file; } k.style.display = 'block'; } else k.style.display = 'none';
+
+    const caret = f <= last && carets[file], blink = t < T.type0 + TEXT.length * step || (t - T.type0) % 1 < .55;
+    $('caret').style.display = caret && blink ? 'block' : 'none';
+    if (caret) { $('caret').style.left = caret[0] + 1 + 'px'; $('caret').style.top = caret[1] + 'px'; $('caret').style.height = caret[2] + 'px'; }
+
+    const overBar = t > T.copy - .3 && t < T.copy, hidden = t > T.type0 && t < 5.12, cross = t >= T.freeze && t < T.copy && !overBar, near = clamp(1.25 * 1.2 / Math.sqrt(c.z), .8, 1.3);
+    $('cross').style.display = cross && !hidden ? 'block' : 'none'; $('arrow').style.display = !cross && !hidden ? 'block' : 'none';
+    $('cross').style.transform = `translate(${p[0] - 12.5}px, ${p[1] - 12.5}px)`;
+    const tap = [T.copy, T.focus].some(x => t >= x - .05 && t < x + .07) ? .9 : 1;
+    $('arrow').style.transform = `translate(${p[0]}px, ${p[1]}px) scale(${near * tap}) translate(-1.2px, -1.2px)`;
+
+    captions.forEach(([keys, , t0, tp, t1], i) => {
+      const a = glide(part(t, t0, t0 + .28)), o = part(t, t1 - .16, t1), d = caps[i];
+      d.style.display = t >= t0 && t < t1 ? 'flex' : 'none'; d.style.opacity = Math.min(part(t, t0, t0 + .14), 1 - o);
+      d.style.transform = `translate(-50%, ${(1 - a) * 26 + o * 10}px)`;
+      const down = Math.min(ease(part(t, tp - .05, tp)), 1 - ease(part(t, tp + .10, tp + .22)));
+      for (const k of d.querySelectorAll('.key')) { k.style.transform = `translateY(${down * 5}px)`; k.style.boxShadow = `0 ${5 - down * 5}px 0 #b3b8bc`; k.style.background = down > .4 ? '#dfe3e6' : '#f4f5f6'; }
+    });
+  },
+};
+</script>
+</body>
+</html>

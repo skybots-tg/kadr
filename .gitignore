@@ -6,3 +6,5 @@ dist/
 promo/assets/
 promo/scenes/
 __pycache__/
+promo/film/out/
+promo/film/art/
