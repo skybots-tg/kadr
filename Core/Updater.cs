@@ -1,6 +1,8 @@
 using System;
+using System.Collections.Generic;
 using System.IO;
 using System.Linq;
+using System.Net;
 using System.Net.Http;
 using System.Reflection;
 using System.Security.Cryptography;
@@ -17,7 +19,7 @@ namespace Kadr.Core
     public static class Updater
     {
         public const string Repo = "skybots-tg/kadr";
-        const string AssetName = "Kadr.exe";
+        const string AssetName = "Kadr.exe", ManifestName = "update.json";
 
         public sealed record Release(Version Version, string Tag, string DownloadUrl, long Size, string Sha256, string Notes, string PageUrl);
 
@@ -69,13 +71,50 @@ namespace Kadr.Core
         {
             var peek = await PeekLatestAsync(ct);
             if (peek != null && peek <= Current) return null;
-            var r = await FetchLatestAsync(ct);
+            var r = await FetchManifestAsync(ct) ?? await FetchLatestAsync(ct);
             return IsNewer(r) ? r : null;
+        }
+
+        /// <summary>
+        /// The description release.py puts next to Kadr.exe. It comes from github.com like any file, so the API's hourly
+        /// limit doesn't touch it. Null when the release has none: then the API is asked.
+        /// </summary>
+        static async Task<Release> FetchManifestAsync(CancellationToken ct)
+        {
+            using var limit = CancellationTokenSource.CreateLinkedTokenSource(ct);
+            limit.CancelAfter(TimeSpan.FromSeconds(30));
+            try
+            {
+                using var resp = await Http.GetAsync($"https://github.com/{Repo}/releases/latest/download/{ManifestName}", limit.Token);
+                return resp.IsSuccessStatusCode ? ParseManifest(await resp.Content.ReadAsStringAsync(limit.Token)) : null;
+            }
+            catch (HttpRequestException) { return null; }
+            catch (OperationCanceledException) when (!ct.IsCancellationRequested) { return null; }
+        }
+
+        /// <summary>Null unless everything needed to check the download is there. The address is ours, never the file's.</summary>
+        public static Release ParseManifest(string json)
+        {
+            try
+            {
+                using var doc = JsonDocument.Parse(json);
+                var root = doc.RootElement;
+                if (!Version.TryParse(root.GetProperty("version").GetString(), out var v)) return null;
+                var ver = new Version(v.Major, v.Minor, Math.Max(0, v.Build));
+                long size = root.GetProperty("size").GetInt64();
+                string sha = root.GetProperty("sha256").GetString();
+                if (size <= 0 || sha is not { Length: 64 } || !sha.All(char.IsAsciiHexDigit)) return null;
+                string tag = "v" + ver, notes = root.TryGetProperty("notes", out var n) ? n.GetString() ?? "" : "";
+                return new Release(ver, tag, $"https://github.com/{Repo}/releases/download/{tag}/{AssetName}", size, sha, notes, $"https://github.com/{Repo}/releases/tag/{tag}");
+            }
+            catch (Exception ex) when (ex is JsonException or KeyNotFoundException or InvalidOperationException or FormatException) { return null; }
         }
 
         static async Task<Release> FetchLatestAsync(CancellationToken ct = default)
         {
             using var resp = await Http.GetAsync($"https://api.github.com/repos/{Repo}/releases/latest", ct);
+            if (resp.StatusCode is HttpStatusCode.Forbidden or HttpStatusCode.TooManyRequests)
+                throw new HttpRequestException(L.T("GitHub временно ограничил запросы с вашего адреса, такое бывает с VPN. Попробуйте через час.", "GitHub is limiting requests from your address for now, which happens with a VPN. Try again in an hour."), null, resp.StatusCode);
             resp.EnsureSuccessStatusCode();
             using var doc = JsonDocument.Parse(await resp.Content.ReadAsStringAsync(ct));
             var root = doc.RootElement;

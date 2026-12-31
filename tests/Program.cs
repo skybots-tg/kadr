@@ -194,6 +194,14 @@ namespace Kadr.Tests
         {
             Check("version from the redirect", Updater.VersionFromUrl("https://github.com/skybots-tg/kadr/releases/tag/v1.4.0") == new Version(1, 4, 0));
             Check("no version, no guess", Updater.VersionFromUrl("https://github.com/skybots-tg/kadr/releases") == null && Updater.VersionFromUrl(null) == null);
+
+            string sha = new string('a', 64);
+            string Json(string version, string size, string hash) => $"{{\"version\":\"{version}\",\"size\":{size},\"sha256\":\"{hash}\",\"notes\":\"## Кадр\\n- раз\",\"url\":\"https://example.com/x.exe\"}}";
+            var r = Updater.ParseManifest(Json("9.8.7", "123", sha));
+            Check("the release's own description is enough to update", r is { Tag: "v9.8.7", Size: 123, Notes: "## Кадр\n- раз" } && r.Version == new Version(9, 8, 7) && r.Sha256 == sha && Updater.IsNewer(r));
+            Check("the file comes from our releases whatever the description says", r.DownloadUrl == "https://github.com/skybots-tg/kadr/releases/download/v9.8.7/Kadr.exe");
+            Check("a description without a checksum doesn't count", Updater.ParseManifest(Json("9.8.7", "123", "")) == null && Updater.ParseManifest(Json("9.8.7", "0", sha)) == null && Updater.ParseManifest(Json("next", "123", sha)) == null);
+            Check("nor does something else entirely", Updater.ParseManifest("<html>") == null && Updater.ParseManifest("{}") == null && Updater.ParseManifest("[]") == null && Updater.ParseManifest("{\"version\":1}") == null);
         }
 
         static void SettingsFile()

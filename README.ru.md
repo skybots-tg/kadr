@@ -77,6 +77,8 @@ dotnet build -c Release
 dotnet publish -c Release -r win-x64 --self-contained true -p:PublishSingleFile=true -p:IncludeNativeLibrariesForSelfExtract=true -p:EnableCompressionInSingleFile=true -o dist
 ```
 
+Релизы выпускаются командой `python release.py notes.md`: она собирает Kadr.exe и кладёт рядом `update.json` (версия, размер, контрольная сумма, описание), по нему установленные копии обновляются сами.
+
 Проверки: `dotnet run --project tests -c Release`. Они открывают настоящие окна Кадра за краем экрана и сверяют картинку попиксельно.
 
 Картинки для README собираются скриптом `python promo/build.py`: он рендерит демо-страницы из `promo/src` и рисует поверх них настоящий интерфейс Кадра (`Kadr.exe --promo`).
