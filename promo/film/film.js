@@ -166,15 +166,21 @@ function deskScene(t) {
   speech('say5', L('Lift\nany window.', 'Окно\nцеликом.'), t, T.click + .35, T.rec + 9);
 }
 
-// the corners of the frame that was being filmed close in and become the sign of the program
+// the corners of the frame that was being filmed close in and join, and the red dot of the recording takes the last corner: the sign of the program (Assets/make_icon.py, 256 units wide)
+const TILE = (() => { // straight sides, corners that begin gently
+  const r = 116, q = r * .62, n = 2 / 2.6, p = []; for (const [sx, sy, back] of [[1, 1, 0], [-1, 1, 1], [-1, -1, 0], [1, -1, 1]]) { const c = Array.from({ length: 29 }, (_, i) => { const a = Math.PI / 2 * i / 28; return [sx * (r - q + q * Math.max(0, Math.cos(a)) ** n), sy * (r - q + q * Math.sin(a) ** n)]; }); p.push(...(back ? c.reverse() : c)); }
+  return 'M' + p.map(v => v.map(x => x.toFixed(2)).join(' ')).join('L') + 'Z';
+})();
 function endScene(t) {
   const on = t >= T.end - .25; $('end').style.display = on ? 'block' : 'none'; if (!on) return; $('end').style.background = 'none';
-  const k = move(part(t, T.end - .1, T.end + 1.05)), size = 236, cx = 960, cy = 402, s = .5 - .27, half = mix([FULL[2] * .6, FULL[3] * .6], [size * s, size * s], k), c0 = mix([960, 540 + (FULL[1] + FULL[3] / 2 - 450) * 1.2], [cx, cy], k), arm = mix(70, size * .16, k), w = mix(5, size * .075, k);
+  const u = 236 / 256, cx = 960, cy = 402, hit = T.end + .9 /* the last beat */, k = move(part(t, T.end - .1, hit + .1)), j = move(part(t, T.end - .05, hit + .06));
+  const half = mix([FULL[2] * .6, FULL[3] * .6], [53 * u, 53 * u], k), c0 = mix([960, 540 + (FULL[1] + FULL[3] / 2 - 450) * 1.2], [cx - 3 * u, cy - 3 * u], k), w = mix(5, 18 * u, k), rr = mix(1, 9 * u, k), join = soft(part(k, .55, 1));
   $('corners').setAttribute('stroke-width', w); $('corners').style.opacity = soft(part(t, T.end - .25, T.end + .05));
-  [[-1, -1], [1, -1], [-1, 1], [1, 1]].forEach(([x, y], i) => { const X = c0[0] + x * half[0], Y = c0[1] + y * half[1]; $('corners').children[i].setAttribute('d', `M${X} ${Y - y * arm}V${Y}H${X - x * arm}`); });
-  const d = $('dot'), from = [849, 991] /* the red dot of the recording bar */, j = move(part(t, T.end - .05, T.end + 1.0)), p = mix(from, [cx, cy], j); d.setAttribute('cx', p[0]); d.setAttribute('cy', p[1]); d.setAttribute('r', mix(6, size * .085, j)); d.style.opacity = soft(part(t, T.end - .2, T.end));
-  const h = soft(part(t, T.end + .72, T.end + 1.15)); d.setAttribute('fill', `rgb(255,${Math.round(59 + 196 * h)},${Math.round(48 + 207 * h)})`);
-  const g = settle(part(t, T.end + .78, T.end + 1.7)), z = size * .88 * mix(.86, 1, g), r = $('tile'); for (const [a, v] of Object.entries({ x: cx - z / 2, y: cy - z / 2, width: z, height: z, rx: z * .26 })) r.setAttribute(a, v); r.style.opacity = soft(part(t, T.end + .78, T.end + 1.2));
+  [[-1, -1], [1, -1], [-1, 1], [1, 1]].forEach(([x, y], i) => { const X = c0[0] + x * half[0], Y = c0[1] + y * half[1], ax = mix(Math.min(70, half[0] * .7), half[0] + 1, join), ay = mix(Math.min(70, half[1] * .7), half[1] + 1, join); $('corners').children[i].setAttribute('d', `M${X} ${Y - y * ay}V${Y - y * rr}A${rr} ${rr} 0 0 ${x * y > 0 ? 1 : 0} ${X - x * rr} ${Y}H${X - x * ax}`); });
+  if (join > .999) [...$('corners').children].forEach((e, i) => { const [x0, y0, x1, y1] = [c0[0] - half[0], c0[1] - half[1], c0[0] + half[0], c0[1] + half[1]], bend = `A${rr} ${rr} 0 0 1 `; e.setAttribute('d', i ? '' : `M${x0 + rr} ${y0}H${x1 - rr}${bend}${x1} ${y0 + rr}V${y1 - rr}${bend}${x1 - rr} ${y1}H${x0 + rr}${bend}${x0} ${y1 - rr}V${y0 + rr}${bend}${x0 + rr} ${y0}Z`); }); /* joined: one line, no seams */
+  const d = $('dot'), from = [849, 991] /* the red dot of the recording bar */, p = mix(from, [cx + 50 * u, cy + 50 * u], j), r = mix(6, 15 * u, j) * (1 + .3 * Math.sin(Math.PI * part(t, hit - .04, hit + .32))); d.setAttribute('cx', p[0]); d.setAttribute('cy', p[1]); d.setAttribute('r', r); d.setAttribute('fill', '#ff3b30'); d.style.opacity = soft(part(t, T.end - .2, T.end));
+  const hole = $('hole'); hole.setAttribute('cx', p[0]); hole.setAttribute('cy', p[1]); hole.setAttribute('r', r + 9 * u * j);
+  const g = settle(part(t, hit - .12, hit + .8)), z = u * mix(.86, 1, g), tile = $('tile'); tile.setAttribute('d', TILE); tile.setAttribute('transform', `translate(${cx} ${cy}) scale(${z})`); tile.style.opacity = soft(part(t, hit - .12, hit + .3));
   [['name', 0], [$('name').nextElementSibling, .16], ['free', .42]].forEach(([e, lag]) => { e = typeof e === 'string' ? $(e) : e; const a = T.name + lag, y = settle(part(t, a, a + 1.2)), o = soft(part(t, a, a + .7)); e.style.opacity = o; e.style.transform = `translateY(${(1 - y) * 30}px)`; e.style.filter = o < .99 ? `blur(${(1 - o) * 10}px)` : ''; });
 }
 
