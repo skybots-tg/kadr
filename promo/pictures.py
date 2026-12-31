@@ -13,8 +13,8 @@ with sync_playwright() as p:
     def shot(path, html, scale):
         g = b.new_page(viewport={"width": 1400, "height": 800}, device_scale_factor=scale); g.set_content(f'<body style="margin:0;background:transparent"><div id="x" style="width:max-content">{html}</div>'); g.wait_for_timeout(150)
         path.parent.mkdir(parents=True, exist_ok=True); g.locator("#x").screenshot(path=str(path), omit_background=True); g.close(); print(path.relative_to(docs), path.stat().st_size // 1024, "KB")
-    for lang, name, get in (("ru", "Кадр", "Скачать бесплатно"), ("en", "Kadr", "Download for free")):
+    for lang, get in (("ru", "Скачать бесплатно"), ("en", "Download for free")):
         d = docs / lang
-        shot(d / "head.png", head(name, "#161618"), 3); shot(d / "head-dark.png", head(name, "#ffffff"), 3); shot(d / "download.png", button(get, "#fff", "#161618"), 3); shot(d / "download-dark.png", button(get, "#161618", "#fff"), 3)
+        shot(d / "head.png", head("Kadr", "#161618"), 3); shot(d / "head-dark.png", head("Kadr", "#ffffff"), 3); shot(d / "download.png", button(get, "#fff", "#161618"), 3); shot(d / "download-dark.png", button(get, "#161618", "#fff"), 3)
     shot(docs / "social.png", card("Kadr", "Screenshots and screen recording", "Free for Windows"), 1)
     b.close()

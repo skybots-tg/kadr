@@ -47,7 +47,7 @@ def main():
     if dry:
         return
     # gh uploads into a draft and publishes last, so nobody meets a release without its files
-    print(run("gh", "release", "create", tag, str(exe), str(manifest), "--target", commit, "--title", f"Кадр {version}",
+    print(run("gh", "release", "create", tag, str(exe), str(manifest), "--target", commit, "--title", f"Kadr {version}",
               "--notes-file", str(notes_file), "--latest"))
 
 
