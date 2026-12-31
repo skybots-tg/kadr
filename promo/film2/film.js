@@ -3,12 +3,8 @@ The film about Kadr: one shot, led by the red dot of the sign. It is the unread 
 phones, presses "Copy", is the light of a recording and ends as the corner of the sign. Everything is a function of the second: film.seek(t).
 Coordinates: the table with the frame and the panel is a world of its own (its units are the program's), a view of it is { x, y, s }: screen = (world - [x, y]) * s. The rest is in pixels.
 */
-const FPS = 60, END = 28.5, RED = '#ff3b30', $ = q => document.querySelector(q), $$ = q => [...document.querySelectorAll(q)];
-const clamp = (v, a = 0, b = 1) => Math.min(b, Math.max(a, v)), at = (t, a, b) => clamp((t - a) / (b - a)), mix = (a, b, u) => a + (b - a) * u, io = u => u < .5 ? 4 * u ** 3 : 1 - (2 - 2 * u) ** 3 / 2, out = u => 1 - (1 - u) ** 4, soft = u => u * u * (3 - 2 * u);
-const spring = (t, f = 2.1, z = .62) => { if (t <= 0) return 0; const w = 2 * Math.PI * f, d = w * Math.sqrt(1 - z * z); return 1 - Math.exp(-z * w * t) * (Math.cos(d * t) + z * w / d * Math.sin(d * t)); };
-const knock = (t, t0, a = 1, f = 3.2, k = 8) => t < t0 ? 0 : a * Math.exp(-k * (t - t0)) * Math.sin(2 * Math.PI * f * (t - t0));
+const FPS = 60, END = 28.5, RED = '#ff3b30';
 const beat = t => 1 + knock(t, .5, .3, 1.5, 6) + knock(t, 1, .3, 1.5, 6);
-const css = (e, o) => { for (const k in o) e.style[k] = o[k]; }, box = e => { const r = e.getBoundingClientRect(); return { x: r.x, y: r.y, w: r.width, h: r.height, cx: r.x + r.width / 2, cy: r.y + r.height / 2 }; };
 
 // ---------------------------------------------------------------- what is there
 const F = { x: 424, y: 4, w: 764, h: 334 }, PAN = { x: 448, y: 362 }, ARROW = { from: [718.7, 195.7], to: [886, 47.4], by: [717, 56.5], w: 12.2 }, M = { x: 434, y: 128.5, w: 150, h: 202.5, q: 7.5 };

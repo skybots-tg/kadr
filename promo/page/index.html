@@ -1,0 +1,344 @@
+<!DOCTYPE html>
+<html lang="ru"><head><meta charset="utf-8"><title>Макет страницы Кадра на GitHub</title>
+<meta name="claude:search" content="A mock-up of the GitHub page of Kadr, a screenshot and screen recording program for Windows: a new README with a film, four looping demos, install steps and hotkeys, in Russian and English, plus the About column and the link preview picture.">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<style>
+:root{color-scheme:light dark;--bg:light-dark(#fff,#0d1117);--ink:light-dark(#1f2328,#f0f6fc);--mute:light-dark(#59636e,#9198a1);--line:light-dark(#d1d9e0,#3d444d);--soft:light-dark(#f6f8fa,#151b23);--link:light-dark(#0969da,#4493f8);--code:light-dark(#818b981f,#656c7633);--tag:light-dark(#ddf4ff,#388bfd1a)}
+:root[data-theme=light]{color-scheme:light}:root[data-theme=dark]{color-scheme:dark}
+*{box-sizing:border-box;min-width:0}
+body{margin:0;background:var(--bg);color:var(--ink);font:16px/1.5 -apple-system,BlinkMacSystemFont,"Segoe UI","Noto Sans",Helvetica,Arial,sans-serif;overflow-x:clip}
+a{color:var(--link);text-decoration:none}a:hover{text-decoration:underline}
+.note{background:#18181a;color:#fff;padding:14px 24px;display:flex;flex-wrap:wrap;gap:10px 20px;align-items:center}.note p{margin:0;flex:1 1 300px;font-size:15px;color:#c9c9ce}.note b{color:#fff;font-weight:600}
+.note nav{display:flex;background:#333337;border-radius:22px}.note nav a{color:#d5d5da;padding:0 18px;line-height:44px;border-radius:22px;font-size:15px;font-weight:600}.note nav a:hover{text-decoration:none;color:#fff}.note nav a[aria-current=true]{background:#fff;color:#161618}
+main{max-width:1280px;margin:0 auto;padding:24px 32px 56px}.repo{font-size:20px;margin:0 0 16px;font-weight:400}.repo b{font-weight:600}
+.cols{display:grid;grid-template-columns:minmax(0,1fr) 296px;gap:24px;align-items:start}
+.files{list-style:none;margin:0 0 16px;padding:0;border:1px solid var(--line);border-radius:6px;font-size:14px}.files li{display:flex;gap:10px;align-items:center;padding:9px 16px;color:var(--ink)}.files li+li{border-top:1px solid var(--line)}.files svg{flex:none;color:var(--mute)}.files .more{display:none}
+.box{border:1px solid var(--line);border-radius:6px}.tab{border-bottom:1px solid var(--line);padding:0 16px;font-size:14px;font-weight:600}.tab span{display:inline-block;padding:12px 8px;box-shadow:inset 0 -2px #fd8c73}
+.md{padding:32px;max-width:1012px;margin:0 auto}.md[hidden]{display:none}.md>:first-child{margin-top:0}.md img{max-width:100%}.md p,.md ul,.md ol,.md details,.md .scroll{margin:0 0 16px}.md ul,.md ol{padding-left:2em}.md li+li{margin-top:.25em}
+.md h2{font-size:24px;line-height:1.25;font-weight:600;margin:24px 0 16px;padding-bottom:7px;border-bottom:1px solid var(--line)}.md h3{font-size:20px;line-height:1.25;font-weight:600;margin:24px 0 16px}
+.md code{font:85%/1.45 ui-monospace,SFMono-Regular,Consolas,monospace;background:var(--code);padding:.2em .4em;border-radius:6px;overflow-wrap:anywhere}.md pre{background:var(--soft);padding:16px;border-radius:6px;overflow-x:auto;margin:0 0 16px}.md pre code{background:none;padding:0}
+.md table{border-collapse:collapse}.md th,.md td{border:1px solid var(--line);padding:6px 13px;text-align:left}.md tr:nth-child(2n) td{background:var(--soft)}.md summary{cursor:pointer;padding:4px 0}.scroll{overflow-x:auto}
+.md video{display:block;width:100%;aspect-ratio:16/9;border:1px solid var(--line);border-radius:6px;background:#18181a;margin:0 0 16px}
+.dk{display:none}@media(prefers-color-scheme:dark){:root:not([data-theme=light]) .dk{display:inline}:root:not([data-theme=light]) .lt{display:none}}:root[data-theme=dark] .dk{display:inline}:root[data-theme=dark] .lt{display:none}
+aside h2,.after h2{font-size:16px;margin:0 0 12px;font-weight:600}aside p{margin:0 0 14px}.tags{display:flex;flex-wrap:wrap;gap:6px;margin:0 0 20px}.tags span{background:var(--tag);color:var(--link);border-radius:20px;padding:1px 10px;font-size:13px;font-weight:500}.rel{border-top:1px solid var(--line);padding-top:16px;font-size:14px;color:var(--mute)}.rel b{display:block;color:var(--ink);font-size:15px}
+.after{margin-top:40px;padding-top:24px;border-top:1px solid var(--line)}.after p{color:var(--mute);max-width:62ch;margin:0 0 16px}.after img{display:block;width:100%;height:auto;max-width:640px;border-radius:12px}
+@media(max-width:820px){main{padding:16px 16px 40px}.cols{grid-template-columns:minmax(0,1fr)}aside{order:-1}.tags,.rel{display:none}.files li:nth-child(n+4):not(.more){display:none}.files .more{display:block;text-align:center;color:var(--link)}.md{padding:24px 16px}.note{padding:14px 16px}}
+</style></head><body>
+<div class="note"><p><b>Макет.</b> Так репозиторий будет выглядеть после замены. На GitHub пока ничего не изменено.</p><nav aria-label="Язык страницы"><a href="#ru">Русская</a><a href="#en">Английская</a></nav></div>
+<main><h1 class="repo"><a href="https://github.com/skybots-tg/kadr">skybots-tg</a> / <b>kadr</b></h1>
+<div class="cols"><div><ul class="files"><li><svg viewBox="0 0 16 16" width="16" height="16" fill="#54aeff"><path d="M1.700 2.500h4l1.500 1.700h7.100c.6 0 1 .4 1 1v7.300c0 .6-.4 1-1 1H1.700c-.6 0-1-.4-1-1v-9c0-.6.4-1 1-1Z"/></svg><span>Assets</span></li><li><svg viewBox="0 0 16 16" width="16" height="16" fill="#54aeff"><path d="M1.700 2.500h4l1.500 1.700h7.100c.6 0 1 .4 1 1v7.300c0 .6-.4 1-1 1H1.700c-.6 0-1-.4-1-1v-9c0-.6.4-1 1-1Z"/></svg><span>Capture</span></li><li><svg viewBox="0 0 16 16" width="16" height="16" fill="#54aeff"><path d="M1.700 2.500h4l1.500 1.700h7.100c.6 0 1 .4 1 1v7.300c0 .6-.4 1-1 1H1.700c-.6 0-1-.4-1-1v-9c0-.6.4-1 1-1Z"/></svg><span>Core</span></li><li><svg viewBox="0 0 16 16" width="16" height="16" fill="#54aeff"><path d="M1.700 2.500h4l1.500 1.700h7.100c.6 0 1 .4 1 1v7.300c0 .6-.4 1-1 1H1.700c-.6 0-1-.4-1-1v-9c0-.6.4-1 1-1Z"/></svg><span>Editor</span></li><li><svg viewBox="0 0 16 16" width="16" height="16" fill="#54aeff"><path d="M1.700 2.500h4l1.500 1.700h7.100c.6 0 1 .4 1 1v7.300c0 .6-.4 1-1 1H1.700c-.6 0-1-.4-1-1v-9c0-.6.4-1 1-1Z"/></svg><span>Record</span></li><li><svg viewBox="0 0 16 16" width="16" height="16" fill="#54aeff"><path d="M1.700 2.500h4l1.500 1.700h7.100c.6 0 1 .4 1 1v7.300c0 .6-.4 1-1 1H1.700c-.6 0-1-.4-1-1v-9c0-.6.4-1 1-1Z"/></svg><span>UI</span></li><li><svg viewBox="0 0 16 16" width="16" height="16" fill="#54aeff"><path d="M1.700 2.500h4l1.500 1.700h7.100c.6 0 1 .4 1 1v7.300c0 .6-.4 1-1 1H1.700c-.6 0-1-.4-1-1v-9c0-.6.4-1 1-1Z"/></svg><span>docs</span></li><li><svg viewBox="0 0 16 16" width="16" height="16" fill="#54aeff"><path d="M1.700 2.500h4l1.500 1.700h7.100c.6 0 1 .4 1 1v7.300c0 .6-.4 1-1 1H1.700c-.6 0-1-.4-1-1v-9c0-.6.4-1 1-1Z"/></svg><span>promo</span></li><li><svg viewBox="0 0 16 16" width="16" height="16" fill="#54aeff"><path d="M1.700 2.500h4l1.500 1.700h7.100c.6 0 1 .4 1 1v7.300c0 .6-.4 1-1 1H1.700c-.6 0-1-.4-1-1v-9c0-.6.4-1 1-1Z"/></svg><span>tests</span></li><li><svg viewBox="0 0 16 16" width="16" height="16" fill="none" stroke="currentColor" stroke-width="1.400" stroke-linejoin="round"><path d="M3.500 1.700h5.700l3.300 3.300v9.300h-9ZM9 1.900v3.300h3.300"/></svg><span>.gitignore</span></li><li><svg viewBox="0 0 16 16" width="16" height="16" fill="none" stroke="currentColor" stroke-width="1.400" stroke-linejoin="round"><path d="M3.500 1.700h5.700l3.300 3.300v9.300h-9ZM9 1.900v3.300h3.300"/></svg><span>App.xaml</span></li><li><svg viewBox="0 0 16 16" width="16" height="16" fill="none" stroke="currentColor" stroke-width="1.400" stroke-linejoin="round"><path d="M3.500 1.700h5.700l3.300 3.300v9.300h-9ZM9 1.900v3.300h3.300"/></svg><span>App.xaml.cs</span></li><li><svg viewBox="0 0 16 16" width="16" height="16" fill="none" stroke="currentColor" stroke-width="1.400" stroke-linejoin="round"><path d="M3.500 1.700h5.700l3.300 3.300v9.300h-9ZM9 1.900v3.300h3.300"/></svg><span>Kadr.csproj</span></li><li><svg viewBox="0 0 16 16" width="16" height="16" fill="none" stroke="currentColor" stroke-width="1.400" stroke-linejoin="round"><path d="M3.500 1.700h5.700l3.300 3.300v9.300h-9ZM9 1.900v3.300h3.300"/></svg><span>LICENSE</span></li><li><svg viewBox="0 0 16 16" width="16" height="16" fill="none" stroke="currentColor" stroke-width="1.400" stroke-linejoin="round"><path d="M3.500 1.700h5.700l3.300 3.300v9.300h-9ZM9 1.900v3.300h3.300"/></svg><span>NativeMethods.json</span></li><li><svg viewBox="0 0 16 16" width="16" height="16" fill="none" stroke="currentColor" stroke-width="1.400" stroke-linejoin="round"><path d="M3.500 1.700h5.700l3.300 3.300v9.300h-9ZM9 1.900v3.300h3.300"/></svg><span>NativeMethods.txt</span></li><li><svg viewBox="0 0 16 16" width="16" height="16" fill="none" stroke="currentColor" stroke-width="1.400" stroke-linejoin="round"><path d="M3.500 1.700h5.700l3.300 3.300v9.300h-9ZM9 1.900v3.300h3.300"/></svg><span>README.md</span></li><li><svg viewBox="0 0 16 16" width="16" height="16" fill="none" stroke="currentColor" stroke-width="1.400" stroke-linejoin="round"><path d="M3.500 1.700h5.700l3.300 3.300v9.300h-9ZM9 1.900v3.300h3.300"/></svg><span>README.ru.md</span></li><li><svg viewBox="0 0 16 16" width="16" height="16" fill="none" stroke="currentColor" stroke-width="1.400" stroke-linejoin="round"><path d="M3.500 1.700h5.700l3.300 3.300v9.300h-9ZM9 1.900v3.300h3.300"/></svg><span>app.manifest</span></li><li><svg viewBox="0 0 16 16" width="16" height="16" fill="none" stroke="currentColor" stroke-width="1.400" stroke-linejoin="round"><path d="M3.500 1.700h5.700l3.300 3.300v9.300h-9ZM9 1.900v3.300h3.300"/></svg><span>release.py</span></li><li class="more">View all files</li></ul>
+<div class="box"><div class="tab"><span>README</span></div><article class="md" id="md-ru" lang="ru"><p align="center">
+  <img class="lt" src="docs/ru/head.png" width="330" alt="Кадр"><img class="dk" src="docs/ru/head-dark.png" width="330" alt="Кадр">
+</p>
+<h3 align="center">Скриншоты и запись экрана для Windows</h3>
+<p align="center">
+  <a href="https://github.com/skybots-tg/kadr/releases/latest/download/Kadr.exe">
+    <img class="lt" src="docs/ru/download.png" width="264" alt="Скачать бесплатно"><img class="dk" src="docs/ru/download-dark.png" width="264" alt="Скачать бесплатно">
+  </a>
+</p>
+<p align="center">Windows 10 и 11, без рекламы и регистрации<br><a href="#en">In English</a></p>
+<video controls playsinline preload="none" poster="film-ru.jpg" src="film-ru.mp4"></video>
+<h2>Показать</h2>
+<p>Нажмите <code>PrtSc</code>, выделите место, поставьте стрелку. <code>Enter</code>, и снимок уже в буфере обмена.</p>
+<p><img src="docs/ru/show.webp" alt="Выделение области, стрелка и кнопка «Копировать»" /></p>
+<h2>Скрыть</h2>
+<p>Телефоны, имена и суммы закрываются пикселями, размытием или плашкой. А можно размыть всё вокруг главного.</p>
+<p><img src="docs/ru/hide.webp" alt="Четыре способа скрыть лишнее" /></p>
+<h2>Записать</h2>
+<p>Область, окно или весь экран, со звуком компьютера и микрофоном. Готовое видео сразу можно вставить в чат.</p>
+<p><img src="docs/ru/record.webp" alt="Запись окна и готовое видео в углу экрана" /></p>
+<h2>Закрепить</h2>
+<p>Снимок остаётся поверх всех окон, пока он нужен. Колесо мыши меняет размер.</p>
+<p><img src="docs/ru/pin.webp" alt="Закреплённый снимок поверх формы" /></p>
+<h2>И ещё</h2>
+<ul>
+<li>Снимок окна с тенью на прозрачном фоне: <code>Пробел</code> и клик по окну</li>
+<li>Лупа у курсора с сеткой пикселей, координатами и цветом</li>
+<li>Миниатюра в углу после снимка: её можно перетащить в чат, браузер или папку</li>
+<li>Фигуры, карандаш, маркер, текст и нумерация шагов</li>
+<li>Работает без интернета, ничего никуда не отправляет, обновляется сам</li>
+</ul>
+<h2>Установка</h2>
+<ol>
+<li>Скачайте <a href="https://github.com/skybots-tg/kadr/releases/latest/download/Kadr.exe">Kadr.exe</a> и запустите</li>
+<li>Нажмите «Установить», права администратора не нужны</li>
+<li>Нажмите <code>PrtSc</code></li>
+</ol>
+<p>Если Windows напишет «Система Windows защитила ваш компьютер», нажмите «Подробнее» и «Выполнить в любом случае». Так бывает с программами без платной подписи.</p>
+<p>Можно и не устанавливать: кнопка «Без установки» запускает Кадр прямо из скачанного файла.</p>
+<h2>Горячие клавиши</h2>
+<div class="scroll"><table>
+<thead>
+<tr>
+<th>Клавиши</th>
+<th>Действие</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td><code>PrtSc</code> или <code>Ctrl+Shift+4</code></td>
+<td>Снимок области</td>
+</tr>
+<tr>
+<td><code>Ctrl+Shift+5</code></td>
+<td>Снимок окна</td>
+</tr>
+<tr>
+<td><code>Shift+PrtSc</code> или <code>Ctrl+Shift+3</code></td>
+<td>Снимок всего экрана</td>
+</tr>
+<tr>
+<td><code>Ctrl+Shift+6</code></td>
+<td>Запись видео, ещё раз: закончить</td>
+</tr>
+<tr>
+<td><code>Enter</code> или <code>Ctrl+C</code></td>
+<td>Скопировать и закрыть</td>
+</tr>
+<tr>
+<td><code>Ctrl+S</code></td>
+<td>Сохранить как</td>
+</tr>
+<tr>
+<td><code>Ctrl+P</code></td>
+<td>Закрепить поверх окон</td>
+</tr>
+<tr>
+<td><code>Esc</code></td>
+<td>Отмена</td>
+</tr>
+</tbody>
+</table></div>
+<p>Сочетания для снимков и записи меняются в настройках.</p>
+<details>
+<summary>Все клавиши и тонкости</summary>
+<br>
+<div class="scroll"><table>
+<thead>
+<tr>
+<th>Клавиши</th>
+<th>Действие</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td><code>Пробел</code></td>
+<td>До выделения: режим окна. Во время выделения: двигать рамку</td>
+</tr>
+<tr>
+<td><code>Shift</code>, <code>Alt</code></td>
+<td>Квадрат, выделение от центра</td>
+</tr>
+<tr>
+<td>Стрелки</td>
+<td>Сдвинуть рамку на пиксель</td>
+</tr>
+<tr>
+<td>Клик без выделения</td>
+<td>Взять окно под курсором</td>
+</tr>
+<tr>
+<td><code>Alt</code> + клик по окну</td>
+<td>Снимок окна без тени</td>
+</tr>
+<tr>
+<td><code>A</code> <code>R</code> <code>O</code> <code>P</code> <code>H</code> <code>T</code> <code>N</code> <code>B</code></td>
+<td>Стрелка, прямоугольник, овал, карандаш, маркер, текст, нумерация, размытие</td>
+</tr>
+<tr>
+<td><code>1</code>–<code>9</code>, <code>[</code> <code>]</code></td>
+<td>Цвет, толщина</td>
+</tr>
+<tr>
+<td><code>Ctrl+Z</code>, <code>Ctrl+Y</code></td>
+<td>Отменить, вернуть</td>
+</tr>
+<tr>
+<td>Колесо, <code>Ctrl</code> + колесо</td>
+<td>Размер и прозрачность закреплённого снимка</td>
+</tr>
+</tbody>
+</table></div>
+<ul>
+<li>Стрелку можно изогнуть: потяните за её середину. Любую пометку можно выделить, передвинуть и перекрасить</li>
+<li>Запись идёт до 60 кадров в секунду, есть отсчёт, пауза и удаление неудачного дубля. Рамка и кнопки в видео не попадают</li>
+<li>При выборе области для видео <code>Enter</code> берёт весь экран, <code>Пробел</code> ту же область, что в прошлый раз, ещё один <code>Enter</code> начинает запись</li>
+</ul>
+</details>
+<details>
+<summary>Куда сохраняются снимки и как удалить программу</summary>
+<br>
+<p>Снимок попадает в буфер обмена и в папку <code>Изображения\Screenshots</code>, видео в ту же папку. Папка, формат (PNG или JPEG трёх уровней), качество и частота кадров меняются в настройках.</p>
+<p>Удаление: Параметры → Приложения → Кадр → Удалить. Снимки останутся.</p>
+</details>
+<details>
+<summary>Собрать из исходников</summary>
+<br>
+<p>Нужен <a href="https://dotnet.microsoft.com/download/dotnet/8.0">.NET 8 SDK</a>.</p>
+<pre><code>dotnet build -c Release
+dotnet run --project tests -c Release
+</code></pre>
+</details>
+<h2>Лицензия</h2>
+<p>MIT</p>
+</article><article class="md" id="md-en" lang="en" hidden><p align="center">
+  <img class="lt" src="docs/en/head.png" width="330" alt="Kadr"><img class="dk" src="docs/en/head-dark.png" width="330" alt="Kadr">
+</p>
+<h3 align="center">Screenshots and screen recording for Windows</h3>
+<p align="center">
+  <a href="https://github.com/skybots-tg/kadr/releases/latest/download/Kadr.exe">
+    <img class="lt" src="docs/en/download.png" width="264" alt="Download for free"><img class="dk" src="docs/en/download-dark.png" width="264" alt="Download for free">
+  </a>
+</p>
+<p align="center">Windows 10 and 11, no ads, no account<br><a href="#ru">На русском</a></p>
+<video controls playsinline preload="none" poster="film-en.jpg" src="film-en.mp4"></video>
+<h2>Show</h2>
+<p>Press <code>PrtSc</code>, select an area, draw an arrow. <code>Enter</code>, and the picture is on your clipboard.</p>
+<p><img src="docs/en/show.webp" alt="Selecting an area, an arrow and the Copy button" /></p>
+<h2>Hide</h2>
+<p>Phones, names and amounts go under pixels, blur or a solid box. Or blur everything around the thing that matters.</p>
+<p><img src="docs/en/hide.webp" alt="Four ways to hide what others shouldn't see" /></p>
+<h2>Record</h2>
+<p>An area, a window or the whole screen, with computer sound and your microphone. The video is ready to paste into a chat.</p>
+<p><img src="docs/en/record.webp" alt="Recording a window, and the finished video in the corner" /></p>
+<h2>Pin</h2>
+<p>A screenshot stays above all windows for as long as you need it. The mouse wheel changes its size.</p>
+<p><img src="docs/en/pin.webp" alt="A pinned screenshot above a form" /></p>
+<h2>And also</h2>
+<ul>
+<li>Window shots with a soft shadow on a transparent background: <code>Space</code>, then click the window</li>
+<li>A loupe at the cursor with the pixel grid, coordinates and color</li>
+<li>A thumbnail in the corner after every shot: drag it into a chat, a browser or a folder</li>
+<li>Shapes, pen, highlighter, text and numbered steps</li>
+<li>Works offline, sends nothing anywhere, updates itself</li>
+</ul>
+<h2>Install</h2>
+<ol>
+<li>Download <a href="https://github.com/skybots-tg/kadr/releases/latest/download/Kadr.exe">Kadr.exe</a> and run it</li>
+<li>Click <strong>Install</strong>, no admin rights needed</li>
+<li>Press <code>PrtSc</code></li>
+</ol>
+<p>If Windows says &quot;Windows protected your PC&quot;, click <strong>More info</strong>, then <strong>Run anyway</strong>. That happens to programs without a paid signature.</p>
+<p>You don't have to install it: <strong>Run without installing</strong> starts Kadr straight from the downloaded file.</p>
+<h2>Hotkeys</h2>
+<div class="scroll"><table>
+<thead>
+<tr>
+<th>Keys</th>
+<th>Action</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td><code>PrtSc</code> or <code>Ctrl+Shift+4</code></td>
+<td>Capture an area</td>
+</tr>
+<tr>
+<td><code>Ctrl+Shift+5</code></td>
+<td>Capture a window</td>
+</tr>
+<tr>
+<td><code>Shift+PrtSc</code> or <code>Ctrl+Shift+3</code></td>
+<td>Capture the whole screen</td>
+</tr>
+<tr>
+<td><code>Ctrl+Shift+6</code></td>
+<td>Record a video, again to finish</td>
+</tr>
+<tr>
+<td><code>Enter</code> or <code>Ctrl+C</code></td>
+<td>Copy and close</td>
+</tr>
+<tr>
+<td><code>Ctrl+S</code></td>
+<td>Save as</td>
+</tr>
+<tr>
+<td><code>Ctrl+P</code></td>
+<td>Pin above all windows</td>
+</tr>
+<tr>
+<td><code>Esc</code></td>
+<td>Cancel</td>
+</tr>
+</tbody>
+</table></div>
+<p>Capture and recording hotkeys can be changed in the settings.</p>
+<details>
+<summary>All keys and finer points</summary>
+<br>
+<div class="scroll"><table>
+<thead>
+<tr>
+<th>Keys</th>
+<th>Action</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td><code>Space</code></td>
+<td>Before selecting: window mode. While selecting: move the frame</td>
+</tr>
+<tr>
+<td><code>Shift</code>, <code>Alt</code></td>
+<td>A square, selecting from the center</td>
+</tr>
+<tr>
+<td>Arrow keys</td>
+<td>Move the frame by one pixel</td>
+</tr>
+<tr>
+<td>Click without selecting</td>
+<td>Take the window under the cursor</td>
+</tr>
+<tr>
+<td><code>Alt</code> + click on a window</td>
+<td>A window shot without the shadow</td>
+</tr>
+<tr>
+<td><code>A</code> <code>R</code> <code>O</code> <code>P</code> <code>H</code> <code>T</code> <code>N</code> <code>B</code></td>
+<td>Arrow, rectangle, oval, pen, highlighter, text, counter, blur</td>
+</tr>
+<tr>
+<td><code>1</code>–<code>9</code>, <code>[</code> <code>]</code></td>
+<td>Color, thickness</td>
+</tr>
+<tr>
+<td><code>Ctrl+Z</code>, <code>Ctrl+Y</code></td>
+<td>Undo, redo</td>
+</tr>
+<tr>
+<td>Wheel, <code>Ctrl</code> + wheel</td>
+<td>Size and opacity of a pinned screenshot</td>
+</tr>
+</tbody>
+</table></div>
+<ul>
+<li>An arrow can be bent: pull it by the middle. Every mark can be selected, moved and recolored</li>
+<li>Up to 60 frames a second, with a countdown, a pause and a way to throw away a bad take. The frame and the buttons never show up in the video</li>
+<li>While choosing what to film, <code>Enter</code> takes the whole screen, <code>Space</code> the same area as last time, and one more <code>Enter</code> starts recording</li>
+</ul>
+</details>
+<details>
+<summary>Where screenshots go, and how to uninstall</summary>
+<br>
+<p>A screenshot goes to the clipboard and to <code>Pictures\Screenshots</code>, a video to the same folder. The folder, the format (PNG or JPEG in three levels), quality and frame rate are in the settings.</p>
+<p>To uninstall: Settings → Apps → Kadr → Uninstall. Your screenshots are kept.</p>
+</details>
+<details>
+<summary>Build from source</summary>
+<br>
+<p>Requires the <a href="https://dotnet.microsoft.com/download/dotnet/8.0">.NET 8 SDK</a>.</p>
+<pre><code>dotnet build -c Release
+dotnet run --project tests -c Release
+</code></pre>
+</details>
+<h2>License</h2>
+<p>MIT</p>
+</article></div></div>
+<aside><h2>About</h2><p>Screenshots and screen recording for Windows: select, point, hide, record, send. Free and open source</p><div class="tags"><span>windows</span><span>windows-11</span><span>screenshot</span><span>screenshot-tool</span><span>screen-recorder</span><span>screen-capture</span><span>annotation</span><span>snipping-tool</span><span>sharex-alternative</span><span>cleanshot</span><span>open-source</span><span>free</span><span>wpf</span><span>dotnet</span><span>csharp</span><span>desktop-app</span></div><div class="rel"><b>Кадр 1.6.0</b>Latest release</div></aside></div>
+<section class="after"><h2>Как ссылка на репозиторий выглядит в чате</h2><p>Эту картинку показывают Telegram, Slack и соцсети, когда кто-то присылает ссылку.</p><img src="docs/social.png" alt="Kadr: Screenshots and screen recording, Free for Windows" width="1280" height="640"></section></main>
+<script>{
+const show = () => { const l = location.hash === '#en' ? 'en' : 'ru'; for (const x of ['ru', 'en']) { const a = document.getElementById('md-' + x); a.hidden = x !== l; if (a.hidden) a.querySelector('video').pause(); } document.querySelectorAll('.note nav a').forEach(a => a.setAttribute('aria-current', a.hash === '#' + l)); };
+addEventListener('hashchange', show); show();
+}</script></body></html>
