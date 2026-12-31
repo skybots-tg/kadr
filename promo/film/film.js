@@ -120,7 +120,7 @@ function lakeScene(t) {
   pointer('lakeIn', 'arrow', film ? q : null, 2, 1, 1.15 * (t > T.go - .07 && t < T.go + .08 ? .9 : 1));
 
   speech('say2', L('Everything stops.', 'И всё замирает.'), t, T.words2, T.words2out);
-  speech('say3', L('Make\nyour point.', 'Покажите\nглавное.'), t, T.lifted - .35, T.bank + 9);
+  speech('say3', L('Make\nyour point.', 'Покажите\nглавное.'), t, T.lifted - .35, T.bank + 1);
   speech('say6', L('Or let it move.', 'Или снимите видео.'), t, T.go + .95, T.end + .05);
   const dark = soft(part(t, T.end - .1, T.end + .75)); $('lake').style.opacity = 1; $('water').style.opacity = film ? 1 - dark : 1 - gone; // under the black: its edge would shine through
 }

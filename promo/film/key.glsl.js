@@ -133,7 +133,7 @@ void main(){
         const pic = paper.createImageData(W, H), px = pic.data; let r = (c.seed * 7919) | 1; const grain = () => { r ^= r << 13; r ^= r >>> 17; r ^= r << 5; return r / 4294967296; };
         for (let y = 0, o = 0; y < H; y++) for (let x = 0, a = (H - 1 - y) * W * 4; x < W; x++, a += 4, o += 4) {
           const k = c.expose / all[a + 3], n = (grain() + grain()) * .008;                                          // a grain that hides the steps in dark gradients
-          for (let q = 0; q < 3; q++) { const v = all[a + q] * k; px[o + q] = ((v * (2.51 * v + .03) / (v * (2.43 * v + .59) + .14)) ** (1 / 2.2) + n) * 255 + .5; }
+          for (let q = 0; q < 3; q++) { const v = all[a + q] * k; px[o + q] = ((v * (2.51 * v + .03) / (v * (2.43 * v + .59) + .14)) ** (1 / 2.2) + n) * 255; }
           px[o + 3] = 255;
         }
         paper.putImageData(pic, 0, 0);
