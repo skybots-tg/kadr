@@ -1,0 +1,40 @@
+/* Kadr's new look and the screens it is shown on. Three colours, those of the sign: graphite, white, one red dot. */
+* { box-sizing: border-box; margin: 0; padding: 0; }
+:root { --ink: #161618; --white: #fff; --red: #ff3b30; --mute: #77787e; --line: #ebebee; }
+body { background: #fff; color: var(--ink); font-family: "Segoe UI Variable Text", "Segoe UI", sans-serif; -webkit-font-smoothing: antialiased; }
+svg { display: block; }
+
+/* smoked glass: what is behind stays readable as light and dark, the edge catches light from above */
+.glass { position: relative; display: flex; align-items: center; height: 48px; padding: 0 6px; border-radius: 24px; color: #f4f4f6; background: rgba(22,22,24,.86); backdrop-filter: blur(22px) saturate(1.8);
+  box-shadow: 0 0 0 .5px rgba(0,0,0,.45), 0 1px 1.5px rgba(0,0,0,.16), 0 14px 34px rgba(0,0,0,.24); }
+.glass::after { content: ""; position: absolute; inset: 0; border-radius: inherit; padding: .75px; pointer-events: none; background: linear-gradient(180deg, rgba(255,255,255,.42), rgba(255,255,255,.10) 34%, rgba(255,255,255,.05) 70%, rgba(255,255,255,.18));
+  -webkit-mask: linear-gradient(#000 0 0) content-box exclude, linear-gradient(#000 0 0); }
+.panel { display: flex; gap: 8px; align-items: center; width: max-content; }
+.b { width: 36px; height: 36px; display: grid; place-items: center; border-radius: 18px; flex: none; } .b.off { opacity: .32; }
+.on { display: flex; align-items: center; height: 36px; border-radius: 18px; background: rgba(255,255,255,.17); padding-right: 13px; gap: 11px; } .on .b { margin-right: -7px; }
+.on .t { font: 600 13px "Segoe UI Variable Text"; letter-spacing: -.003em; padding-left: 1px; }
+.dot { width: 14px; height: 14px; border-radius: 50%; background: var(--red); flex: none; }
+.lv { width: 9px; height: 9px; border-radius: 50%; background: #f4f4f6; flex: none; margin-left: -2px; } .th { width: 16px; height: 4px; border-radius: 2px; background: #f4f4f6; flex: none; }
+.go { height: 36px; margin-left: 6px; padding: 0 16px 0 13px; border-radius: 18px; background: #fff; color: var(--ink); display: flex; align-items: center; gap: 8px; font: 600 13.5px "Segoe UI Variable Text"; letter-spacing: -.008em; }
+.go .dot { width: 12px; height: 12px; }
+.sw { display: flex; gap: 9px; align-items: center; padding: 0 1px; } .sw i { width: 14px; height: 14px; border-radius: 50%; } .sw i.pick { box-shadow: 0 0 0 2px #3a3a3e, 0 0 0 3.6px #fff; margin: 0 3px; }
+.sep { width: 1px; height: 18px; background: rgba(255,255,255,.13); margin: 0 5px; }
+.tog { display: flex; align-items: center; gap: 7px; height: 36px; border-radius: 18px; padding: 0 14px 0 10px; font: 600 13px "Segoe UI Variable Text"; } .tog.y { background: rgba(255,255,255,.17); } .tog.n { color: rgba(255,255,255,.58); } .tog + .tog { margin-left: 2px; }
+.time { font: 600 16px "Segoe UI Variable Display"; font-feature-settings: "tnum"; letter-spacing: -.01em; margin: 0 14px 0 9px; } .rec { padding-left: 17px; }
+.wave { display: flex; align-items: center; gap: 2.5px; height: 24px; margin-right: 10px; } .wave i { width: 2.5px; border-radius: 1.3px; background: #f4f4f6; }
+.stop { width: 13px; height: 13px; border-radius: 3.5px; background: var(--red); }
+.size { height: 26px; border-radius: 13px; padding: 0 11px; font: 600 12px "Segoe UI Variable Text"; font-feature-settings: "tnum"; }
+
+/* a table people work in */
+.app { background: #fff; color: var(--ink); width: 1180px; } .app header { display: flex; align-items: center; padding: 26px 32px 20px; gap: 10px; } .app h1 { font: 600 30px "Segoe UI Variable Display"; letter-spacing: -.025em; margin-right: auto; }
+.btn { height: 38px; padding: 0 16px 0 12px; border-radius: 10px; border: 1px solid #dedee2; display: flex; align-items: center; gap: 8px; font: 600 14px "Segoe UI Variable Text"; background: #fff; }
+.row { display: grid; grid-template-columns: 92px 1.25fr 1.15fr .8fr .8fr; padding: 0 32px; height: 54px; align-items: center; border-top: 1px solid var(--line); font-size: 15.5px; } .row.h { height: 38px; color: var(--mute); font-size: 13px; } .row span:first-child { color: var(--mute); }
+.row .s { text-align: right; padding-right: 46px; font-weight: 600; font-feature-settings: "tnum"; } .row .p { font-feature-settings: "tnum"; } .row .st { color: var(--mute); } .row .st.new { color: var(--ink); font-weight: 600; }
+
+/* a conversation */
+.msg { width: max-content; max-width: 470px; border-radius: 22px; padding: 11px 17px 12px; font: 400 19px/1.32 "Segoe UI Variable Text"; letter-spacing: -.012em; } .msg.in { background: #fff; color: var(--ink); } .msg.out { background: #333337; color: #fff; margin-left: auto; } .msg.pic { padding: 0; overflow: hidden; }
+.chat { width: 640px; display: flex; flex-direction: column; gap: 8px; }
+.link { background: #333337; color: #fff; border-radius: 26px; padding: 14px 24px 14px 14px; display: flex; gap: 16px; align-items: center; margin-left: auto; width: max-content; } .link b { display: block; font: 600 25px/1.15 "Segoe UI Variable Display"; letter-spacing: -.025em; } .link span { display: block; font-size: 14.5px; color: #b4b4ba; margin-top: 3px; } .link span + span { color: #fff; margin-top: 7px; font-weight: 600; }
+
+/* frames of the film */
+.k { position: relative; width: 1920px; height: 1080px; overflow: hidden; background: #fff; } .k > .cam { position: absolute; left: 0; top: 0; transform-origin: 0 0; } .k.dark { background: radial-gradient(1500px 1000px at 42% 20%, #232326, #141416 78%); } .abs { position: absolute; }

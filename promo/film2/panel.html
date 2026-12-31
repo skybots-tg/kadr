@@ -1,0 +1,16 @@
+<!doctype html><meta charset="utf-8"><link rel="stylesheet" href="ui.css"><script src="ui.js"></script>
+<style>.sheet { width: 1920px; padding: 72px; background: #fff; } h2 { font: 600 40px "Segoe UI Variable Display"; letter-spacing: -.03em; margin-bottom: 26px; } .now + h2, .st + h2 { margin-top: 64px; }
+.stage { position: relative; height: 500px; border-radius: 20px; overflow: hidden; background: #fff; box-shadow: 0 0 0 1px #e4e4e8; } .stage .app { zoom: 1.5; } .stage .panel { position: absolute; left: 50%; bottom: 60px; transform: translateX(-50%); zoom: 1.85; bottom: 32px; }
+.st { display: grid; grid-template-columns: 1fr 1fr; gap: 28px; } .c { position: relative; height: 250px; border-radius: 20px; overflow: hidden; } .c .app { zoom: 1.3; position: absolute; left: -30px; top: -150px; } .c .panel { position: absolute; left: 44px; top: 50%; transform: translateY(-50%); zoom: 1.5; } .c.d { background: #0c0c0e; } .c.d .app { filter: invert(1) hue-rotate(180deg); } .c { box-shadow: 0 0 0 1px #e4e4e8; }
+p { font-size: 20px; color: #5b5c62; margin: 14px 0 6px; }</style>
+<style>.stage.low { height: 372px; } .stage.low .app { margin-top: -92px; } .stage img { position: absolute; left: 50%; transform: translateX(-50%); } .st .c .panel { zoom: 1.33; left: 40px; }</style>
+<div class="sheet" id="panel" data-shot><h2>Сейчас</h2><div class="stage low" id="s0"></div>
+<h2 style="margin-top:56px">Новая</h2><div class="stage" id="s1"></div>
+<h2 style="margin-top:64px">Настройки раскрываются внутри инструмента, второй панели больше нет</h2><div class="st" id="s2"></div></div>
+<script>
+const W = n => Math.round(n / 3.9 * 1.85); // drawn 3.9 times larger than life, shown like the new one
+s0.innerHTML = table() + `<img src="art/now-bar.png" style="width:${W(2746)}px;top:88px"><img src="art/now-options.png" style="width:${W(1872)}px;top:178px">`;
+s1.innerHTML = table() + editor('arrow', 'colour', true);
+const c = (h, p, d = '') => `<div><div class="c ${d}">${table()}${h}</div><p>${p}</p></div>`;
+s2.innerHTML = c(`<div class="panel">${tools('arrow', 'palette')}</div>`, 'Нажали на точку, и цвета открылись прямо в стрелке') + c(`<div class="panel">${tools('drop', 'blur')}</div>`, 'У размытия там же выбирается вид') + c(starter(), 'Перед записью', 'd') + c(recorder('0:07'), 'Идёт запись, голос виден волной', 'd');
+</script>
