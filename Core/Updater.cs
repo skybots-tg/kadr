@@ -29,7 +29,6 @@ namespace Kadr.Core
         {
             var c = new HttpClient { Timeout = TimeSpan.FromMinutes(10) };
             c.DefaultRequestHeaders.UserAgent.ParseAdd($"Kadr/{Current}");
-            c.DefaultRequestHeaders.Accept.ParseAdd("application/vnd.github+json");
             return c;
         }
 
@@ -79,7 +78,7 @@ namespace Kadr.Core
         /// The description release.py puts next to Kadr.exe. It comes from github.com like any file, so the API's hourly
         /// limit doesn't touch it. Null when the release has none: then the API is asked.
         /// </summary>
-        static async Task<Release> FetchManifestAsync(CancellationToken ct)
+        internal static async Task<Release> FetchManifestAsync(CancellationToken ct = default)
         {
             using var limit = CancellationTokenSource.CreateLinkedTokenSource(ct);
             limit.CancelAfter(TimeSpan.FromSeconds(30));
@@ -112,7 +111,10 @@ namespace Kadr.Core
 
         static async Task<Release> FetchLatestAsync(CancellationToken ct = default)
         {
-            using var resp = await Http.GetAsync($"https://api.github.com/repos/{Repo}/releases/latest", ct);
+            // this header only here: github.com itself answers 404 to it
+            using var req = new HttpRequestMessage(HttpMethod.Get, $"https://api.github.com/repos/{Repo}/releases/latest");
+            req.Headers.Accept.ParseAdd("application/vnd.github+json");
+            using var resp = await Http.SendAsync(req, ct);
             if (resp.StatusCode is HttpStatusCode.Forbidden or HttpStatusCode.TooManyRequests)
                 throw new HttpRequestException(L.T("GitHub временно ограничил запросы с вашего адреса, такое бывает с VPN. Попробуйте через час.", "GitHub is limiting requests from your address for now, which happens with a VPN. Try again in an hour."), null, resp.StatusCode);
             resp.EnsureSuccessStatusCode();

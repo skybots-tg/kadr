@@ -102,12 +102,13 @@ namespace Kadr.Tests
             ["screen"] = new (string, Action)[] { ("Visible desktop", Desktop), ("Keyboard hook", Hook) },
             ["film"] = new (string, Action)[] { ("Live recording", LiveRecording), ("From countdown to preview", LiveApp) },
             ["focus"] = new (string, Action)[] { ("Focus", Focus) },
+            ["online"] = new (string, Action)[] { ("Updates from GitHub", UpdatesLive) },
         };
 
         static int RunGroups(bool screen)
         {
             var clock = System.Diagnostics.Stopwatch.StartNew();
-            var runs = Groups.Keys.Where(g => g is not ("screen" or "focus" or "film") || screen).Select(g =>
+            var runs = Groups.Keys.Where(g => g is not ("screen" or "focus" or "film" or "online") || screen).Select(g =>
             {
                 var i = new System.Diagnostics.ProcessStartInfo(Environment.ProcessPath) { RedirectStandardOutput = true, UseShellExecute = false, StandardOutputEncoding = System.Text.Encoding.UTF8 };
                 foreach (var a in new[] { Path.GetFullPath(_out), "--group", g }) i.ArgumentList.Add(a);
@@ -202,6 +203,17 @@ namespace Kadr.Tests
             Check("the file comes from our releases whatever the description says", r.DownloadUrl == "https://github.com/skybots-tg/kadr/releases/download/v9.8.7/Kadr.exe");
             Check("a description without a checksum doesn't count", Updater.ParseManifest(Json("9.8.7", "123", "")) == null && Updater.ParseManifest(Json("9.8.7", "0", sha)) == null && Updater.ParseManifest(Json("next", "123", sha)) == null);
             Check("nor does something else entirely", Updater.ParseManifest("<html>") == null && Updater.ParseManifest("{}") == null && Updater.ParseManifest("[]") == null && Updater.ParseManifest("{\"version\":1}") == null);
+        }
+
+        /// <summary>Against the real GitHub: what the latest release says about itself matches the file it offers.</summary>
+        static void UpdatesLive()
+        {
+            var r = System.Threading.Tasks.Task.Run(() => Updater.FetchManifestAsync()).GetAwaiter().GetResult();
+            Check("the latest release describes itself without the API", r != null, r?.Tag ?? "none");
+            if (r == null) return;
+            using var c = new System.Net.Http.HttpClient();
+            using var resp = c.Send(new System.Net.Http.HttpRequestMessage(System.Net.Http.HttpMethod.Head, r.DownloadUrl));
+            Check("and its file is there, of that size", resp.IsSuccessStatusCode && resp.Content.Headers.ContentLength == r.Size, $"{(int)resp.StatusCode}, {resp.Content.Headers.ContentLength}");
         }
 
         static void SettingsFile()
