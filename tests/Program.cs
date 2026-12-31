@@ -492,6 +492,14 @@ namespace Kadr.Tests
                 using (var b = icon.ToBitmap()) b.Save(Path.Combine(_out, $"rec_tray_{size}.png"));
         }
 
+        /// <summary>A click on a button of the bar under the area to be filmed.</summary>
+        static void ClickBar(OverlayWindow o, string caption)
+        {
+            var bar = (StackPanel)((RecordPanel)Get(o, "_record")).Panel.Content.Child;
+            var text = bar.Children.OfType<Border>().Select(b => Find<TextBlock>(b)).Single(t => t?.Text == caption);
+            text.RaiseEvent(new MouseButtonEventArgs(Mouse.PrimaryDevice, Environment.TickCount, MouseButton.Left) { RoutedEvent = Mouse.MouseUpEvent });
+        }
+
         static void RecordOverlay()
         {
             string desk = Path.Combine(_out, "..", "desk.png");
@@ -500,10 +508,10 @@ namespace Kadr.Tests
                 : Checker(2560, 1440, _scale);
             var mon = new MonitorInfo { Bounds = new Int32Rect(-6000, 0, img.Width, img.Height), WorkArea = new Int32Rect(-6000, 0, img.Width, img.Height), Scale = _scale };
             var snap = new ScreenSnapshot { Image = img, VirtualBounds = mon.Bounds, Monitors = new() { mon }, Windows = new() };
-            (MonitorInfo m, Int32Rect a) asked = default;
+            (MonitorInfo m, Int32Rect a, bool countdown) asked = default;
             (CaptureSession, OverlayWindow) Open(bool record)
             {
-                var session = new CaptureSession(snap, _ => { }, (m, a) => asked = (m, a));
+                var session = new CaptureSession(snap, _ => { }, (m, a, c) => asked = (m, a, c));
                 Set(session, "<Record>k__BackingField", record);
                 var ov = new OverlayWindow(session, mon, img) { ShowActivated = false };
                 ((List<OverlayWindow>)Get(session, "_overlays")).Add(ov);
@@ -520,7 +528,13 @@ namespace Kadr.Tests
             o.SelectArea(new Rect(333, 251, 1201, 703));
             Picture(o, "rec_overlay_area");
             Check("the bar for video replaces the markup tools", ((RecordPanel)Get(o, "_record")).Panel.IsVisible && !((Kadr.UI.Toolbar)Get(o, "_toolbar")).Main.IsVisible);
-            Call(o, "StartRecording");
+            ClickBar(o, "Отсчёт 3 с");
+            Check("the countdown button starts with a countdown", asked.m == mon && asked.countdown);
+            asked = default;
+            (s, o) = Open(true);
+            o.SelectArea(new Rect(333, 251, 1201, 703)); Pump(50);
+            ClickBar(o, "Записать");
+            Check("the red button films at once", asked.m == mon && !asked.countdown);
             Check("the selected area goes to the recorder", asked.m == mon && asked.a == new Int32Rect(-6000 + 333, 251, 1201, 703), $"{asked.a}");
 
             (s, o) = Open(true);
@@ -628,20 +642,20 @@ namespace Kadr.Tests
         {
             var app = App.Instance;
             var s = Settings.Current;
-            s.Folder = Path.Combine(_out, "film"); s.CopyToClipboard = s.PlaySound = false; s.RecordCountdown = true; // the user's clipboard stays theirs
+            s.Folder = Path.Combine(_out, "film"); s.CopyToClipboard = s.PlaySound = false; // the user's clipboard stays theirs
             if (Directory.Exists(s.Folder)) Directory.Delete(s.Folder, true);
             var mon = ScreenCapture.GetMonitors().First(m => m.Primary);
             var area = new Int32Rect(mon.WorkArea.X + 80, mon.WorkArea.Y + 80, 301, 201);
             string[] Files() => Directory.Exists(s.Folder) ? Directory.GetFiles(s.Folder) : Array.Empty<string>();
             void Wait(Func<bool> until, int ms = 6000) { for (int i = 0; i < ms / 20 && !until(); i++) Pump(20); }
 
-            Call(app, "BeginRecording", mon, area); Pump(500);
+            Call(app, "BeginRecording", mon, area, true); Pump(500);
             Check("a countdown comes first", RecordingSession.Current is { CountingDown: true, Filming: false } && app.Windows.OfType<CountdownWindow>().Any() && app.Windows.OfType<RecordingBar>().Any());
             app.ToggleRecording();
             Wait(() => RecordingSession.Current == null);
             Check("the shortcut calls the countdown off without a trace", RecordingSession.Current == null && Files().Length == 0 && !app.Windows.OfType<FloatingWindow>().Any());
 
-            Call(app, "BeginRecording", mon, area); Pump(100);
+            Call(app, "BeginRecording", mon, area, true); Pump(100);
             Call(app.Windows.OfType<CountdownWindow>().Single(), "Finish"); // a click on the number
             Wait(() => RecordingSession.Current.Filming);
             Pump(700);
@@ -655,18 +669,30 @@ namespace Kadr.Tests
             Check("the preview shows the video", t != null && Get(t, "_playMark") != null && Files().Length == 1 && Files()[0].EndsWith(".mp4") && new FileInfo(Files()[0]).Length > 1000, string.Join(", ", Files().Select(Path.GetFileName)));
             t?.Dismiss(false);
 
-            s.RecordCountdown = false;
-            Call(app, "BeginRecording", mon, area);
+            Call(app, "BeginRecording", mon, area, false);
+            Check("without a countdown there is none", RecordingSession.Current is { CountingDown: false } && !app.Windows.OfType<CountdownWindow>().Any());
             Wait(() => RecordingSession.Current.Filming); Pump(500);
             RecordingSession.Current.Drop();
             Wait(() => RecordingSession.Current == null);
             Pump(200);
             Check("a discarded recording leaves no file", Files().Length == 1 && !app.Windows.OfType<ThumbnailWindow>().Any());
 
-            Call(app, "BeginRecording", mon, area);
+            Call(app, "BeginRecording", mon, area, false);
             Wait(() => RecordingSession.Current.Filming); Pump(500);
             RecordingSession.Current.StopForExit(4000);
             Check("closing the program keeps the video", RecordingSession.Current == null && Files().Length == 2 && Files().All(f => new FileInfo(f).Length > 1000));
+
+            // the whole way: shortcut, area, red button
+            app.ToggleRecording(); Pump(300);
+            var overlay = CaptureSession.Current.Overlays.First(o => o.Monitor.Primary);
+            overlay.SelectArea(new Rect(area.X - mon.Bounds.X, area.Y - mon.Bounds.Y, area.Width, area.Height)); Pump(100);
+            var clock = System.Diagnostics.Stopwatch.StartNew();
+            ClickBar(overlay, "Записать");
+            bool counted = app.Windows.OfType<CountdownWindow>().Any();
+            Wait(() => RecordingSession.Current.Filming);
+            Check("the red button films without counting", !counted && RecordingSession.Current.Filming && clock.ElapsedMilliseconds < 2500, $"{clock.ElapsedMilliseconds} ms");
+            RecordingSession.Current.Drop();
+            Wait(() => RecordingSession.Current == null);
         }
 
         static void WindowShot()

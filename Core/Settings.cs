@@ -22,7 +22,6 @@ namespace Kadr.Core
         public int VideoFps { get; set; } = 60;
         public bool RecordSystemSound { get; set; } = true;
         public bool RecordMicrophone { get; set; }
-        public bool RecordCountdown { get; set; } = true;
         public bool RecordCursor { get; set; } = true;
         public bool RecordClicks { get; set; }
         /// <summary>The area filmed last, "x,y,width,height" in screen pixels.</summary>

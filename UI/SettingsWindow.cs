@@ -82,7 +82,6 @@ namespace Kadr.UI
             root.Children.Add(Card(
                 VideoQualityRow(),
                 VideoFpsRow(),
-                ToggleRow(L.T("Отсчёт перед записью", "Countdown before recording"), L.T("Три секунды, чтобы приготовиться. Щелчок по цифре — начать сразу", "Three seconds to get ready. Click the number to start at once"), s.RecordCountdown, v => s.RecordCountdown = v),
                 ToggleRow(L.T("Показывать курсор", "Show the pointer"), null, s.RecordCursor, v => s.RecordCursor = v),
                 ToggleRow(L.T("Подсвечивать клики", "Highlight clicks"), L.T("Кольцо вокруг курсора при нажатии, видно и на экране, и в видео", "A ring around the pointer on every click, both on the screen and in the video"), s.RecordClicks, v => s.RecordClicks = v)));
 

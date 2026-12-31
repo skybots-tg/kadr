@@ -30,7 +30,7 @@ namespace Kadr.Capture
         readonly List<OverlayWindow> _overlays = new();
         internal IReadOnlyList<OverlayWindow> Overlays => _overlays;
         readonly Action<CaptureResult> _done;
-        readonly Action<MonitorInfo, Int32Rect> _record;
+        readonly Action<MonitorInfo, Int32Rect, bool> _record;
         readonly IntPtr _previous = Native.GetForegroundWindow(); // where the user was: focus goes back there
         bool _closed;
 
@@ -40,7 +40,7 @@ namespace Kadr.Capture
         public OverlayWindow Active { get; private set; }
         public static CaptureSession Current { get; private set; }
 
-        public CaptureSession(ScreenSnapshot snap, Action<CaptureResult> done, Action<MonitorInfo, Int32Rect> record = null)
+        public CaptureSession(ScreenSnapshot snap, Action<CaptureResult> done, Action<MonitorInfo, Int32Rect, bool> record = null)
         {
             Snapshot = snap;
             _done = done;
@@ -96,11 +96,11 @@ namespace Kadr.Capture
         }
 
         /// <summary>Clear the overlays away and film this part of the screen.</summary>
-        public void StartRecording(MonitorInfo m, Int32Rect area)
+        public void StartRecording(MonitorInfo m, Int32Rect area, bool countdown)
         {
             Settings.Current.LastRecordArea = area.ToString(System.Globalization.CultureInfo.InvariantCulture);
             Close();
-            _record?.Invoke(m, area);
+            _record?.Invoke(m, area, countdown);
         }
 
         public void BeginSelection(OverlayWindow o)
