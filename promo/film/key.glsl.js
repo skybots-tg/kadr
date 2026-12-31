@@ -5,7 +5,7 @@ const Key = (() => {
 in vec2 p; void main(){ gl_Position=vec4(p,0,1); }`;
   const FS = `#version 300 es
 precision highp float; precision highp int; precision highp sampler2D;
-uniform vec2 R; uniform int FRAME, N; uniform vec3 CAM, AT; uniform float FOV, APERTURE, FOCUS, PRESS0, PRESS1, GLOW, LIGHT; uniform sampler2D LEGEND; uniform sampler2D SUM; uniform vec2 SHIFT;
+uniform vec2 R; uniform int FRAME, N; uniform vec3 CAM, AT; uniform float FOV, APERTURE, FOCUS, PRESS0, PRESS1, GLOW, LIGHT; uniform sampler2D LEGEND; uniform sampler2D SUM; uniform float NEED; uniform vec2 SHIFT;
 out vec4 O;
 #define PI 3.14159265
 uint S;
@@ -79,6 +79,7 @@ vec3 trace(vec3 o,vec3 d){
   } sum=min(sum,vec3(12.)); return sum.x>=0.&&sum.y>=0.&&sum.z>=0.?sum:vec3(0); }
 
 void main(){
+  vec4 had=texelFetch(SUM,ivec2(gl_FragCoord.xy),0); if(had.a>=NEED){ O=had; return; }   // this point has all its samples
   S=uint(gl_FragCoord.x)*1973u+uint(gl_FragCoord.y)*9277u+uint(FRAME)*26699u|1u; for(int i=0;i<3;i++) rnd();
   vec3 w=normalize(AT-CAM),u=normalize(cross(w,vec3(0,1,0))),v=cross(u,w); vec3 sum=vec3(0);
   for(int i=0;i<N;i++){
@@ -86,13 +87,7 @@ void main(){
     vec2 f=(gl_FragCoord.xy+vec2(rnd()+rnd(),rnd()+rnd())-.5-R*.5)/R.y;
     vec3 d=normalize(w+(f.x*u+f.y*v)*FOV); vec3 at=CAM+d*(FOCUS/dot(d,w));
     float r=sqrt(rnd()),a=2.*PI*rnd(); vec3 o=CAM+(u*cos(a)+v*sin(a))*r*APERTURE; sum+=trace(o,normalize(at-o)); }
-  O=texelFetch(SUM,ivec2(gl_FragCoord.xy),0)+vec4(sum,float(N)); }`;   // what the passes before have gathered, and this one
-  const OUT = `#version 300 es
-precision highp float; uniform sampler2D T; uniform float EXPOSE; uniform int SEED; out vec4 O;
-float h(uvec2 q){ q*=uvec2(1597334673u,3812015801u); uint n=(q.x^q.y)*1597334673u+uint(SEED)*7919u; n^=n>>15; n*=2246822519u; n^=n>>13; return float(n>>8)/16777216.; }
-void main(){ vec4 s=texelFetch(T,ivec2(gl_FragCoord.xy),0); vec3 c=s.rgb/max(s.a,1.)*EXPOSE;
-  c=(c*(2.51*c+.03))/(c*(2.43*c+.59)+.14); c=pow(clamp(c,0.,1.),vec3(1./2.2));
-  uvec2 q=uvec2(gl_FragCoord.xy); c+=(h(q)+h(q+71u)-1.)*.008; O=vec4(c,1); }`;           // a grain that hides the steps in dark gradients
+  O=had+vec4(sum,float(N)); }`;   // what the passes before have gathered, and this one
   function legends() {
     const c = document.createElement('canvas'), W = 512, H = 512; c.width = W * 6; c.height = H * 4; const g = c.getContext('2d');
     g.fillStyle = '#000'; g.fillRect(0, 0, c.width, c.height); g.fillStyle = '#fff'; g.textAlign = 'left'; g.textBaseline = 'alphabetic';
@@ -106,10 +101,11 @@ void main(){ vec4 s=texelFetch(T,ivec2(gl_FragCoord.xy),0); vec3 c=s.rgb/max(s.a
   }
   return {
     make(canvas) {
-      const g = canvas.getContext('webgl2', { antialias: false, preserveDrawingBuffer: true, powerPreference: 'high-performance' });
+      const card = document.createElement('canvas'), paper = canvas.getContext('2d'); card.width = canvas.width; card.height = canvas.height;
+      const g = card.getContext('webgl2', { antialias: false, preserveDrawingBuffer: true, powerPreference: 'high-performance' });
       g.getExtension('EXT_color_buffer_float');
       const prog = fs => { const p = g.createProgram(); for (const [t, s] of [[g.VERTEX_SHADER, VS], [g.FRAGMENT_SHADER, fs]]) { const h = g.createShader(t); g.shaderSource(h, s); g.compileShader(h); if (!g.getShaderParameter(h, g.COMPILE_STATUS)) throw new Error(g.getShaderInfoLog(h)); g.attachShader(p, h); } g.linkProgram(p); if (!g.getProgramParameter(p, g.LINK_STATUS)) throw new Error(g.getProgramInfoLog(p)); return p; };
-      const P = prog(FS), Q = prog(OUT), W = canvas.width, H = canvas.height;
+      const P = prog(FS), W = canvas.width, H = canvas.height;
       g.bindBuffer(g.ARRAY_BUFFER, g.createBuffer()); g.bufferData(g.ARRAY_BUFFER, new Float32Array([-1, -1, 3, -1, -1, 3]), g.STATIC_DRAW); g.enableVertexAttribArray(0); g.vertexAttribPointer(0, 2, g.FLOAT, false, 0, 0);
       // two pictures take turns: one is read, the other written. Nothing is added up in place
       const sums = [0, 1].map(() => { const x = g.createTexture(), f = g.createFramebuffer(); g.bindTexture(g.TEXTURE_2D, x); g.texStorage2D(g.TEXTURE_2D, 1, g.RGBA32F, W, H); for (const k of [g.TEXTURE_MIN_FILTER, g.TEXTURE_MAG_FILTER]) g.texParameteri(g.TEXTURE_2D, k, g.NEAREST);
@@ -126,10 +122,21 @@ void main(){ vec4 s=texelFetch(T,ivec2(gl_FragCoord.xy),0); vec3 c=s.rgb/max(s.a
         g.useProgram(P); g.viewport(0, 0, W, H); g.clearColor(0, 0, 0, 0); g.uniform1i(u(P, 'SUM'), 0); g.activeTexture(g.TEXTURE0); let [from, to] = sums; g.bindFramebuffer(g.FRAMEBUFFER, from.f); g.clear(g.COLOR_BUFFER_BIT);
         g.uniform2f(u(P, 'R'), W, H); g.uniform3f(u(P, 'CAM'), ...c.cam); g.uniform3f(u(P, 'AT'), ...c.at); g.uniform1f(u(P, 'FOV'), c.fov); g.uniform1f(u(P, 'APERTURE'), c.aperture); g.uniform1f(u(P, 'FOCUS'), focus);
         g.uniform1f(u(P, 'PRESS0'), c.press[0]); g.uniform1f(u(P, 'PRESS1'), c.press[1]); g.uniform1f(u(P, 'GLOW'), c.glow); g.uniform1f(u(P, 'LIGHT'), c.light); g.uniform2f(u(P, 'SHIFT'), ...c.shift); g.uniform1i(u(P, 'LEGEND'), 1);
-        const n = 8; // short passes: a card taken away in the middle of a long one loses pieces of the picture
-        g.uniform1i(u(P, 'N'), n);
-        for (let i = 0; i < c.spp / n; i++) { g.uniform1i(u(P, 'FRAME'), c.seed * 4096 + i); g.bindTexture(g.TEXTURE_2D, from.x); g.bindFramebuffer(g.FRAMEBUFFER, to.f); g.drawArrays(g.TRIANGLES, 0, 3); [from, to] = [to, from]; if (i % 8 === 7) await done(); }  // a short queue: the screen stays alive
-        g.bindTexture(g.TEXTURE_2D, from.x); g.bindFramebuffer(g.FRAMEBUFFER, null); g.useProgram(Q); g.uniform1i(u(Q, 'T'), 0); g.uniform1f(u(Q, 'EXPOSE'), c.expose); g.uniform1i(u(Q, 'SEED'), c.seed); g.drawArrays(g.TRIANGLES, 0, 3); await done();
+        // A busy card forgets pieces of the picture. Every point knows how many samples it has, so the passes go on until none is short of them.
+        const n = 16, all = new Float32Array(W * H * 4); g.uniform1i(u(P, 'N'), n); g.uniform1f(u(P, 'NEED'), c.spp); let short = 1;
+        for (let i = 0; short && i < 40 * c.spp / n; i++) {
+          g.uniform1i(u(P, 'FRAME'), c.seed * 65536 + i); g.bindTexture(g.TEXTURE_2D, from.x); g.bindFramebuffer(g.FRAMEBUFFER, to.f); g.drawArrays(g.TRIANGLES, 0, 3); [from, to] = [to, from]; if (i % 4 === 3) await done();
+          if (i + 1 >= c.spp / n && (i + 1 - c.spp / n) % 12 === 0) { await done(); g.bindFramebuffer(g.FRAMEBUFFER, from.f); g.readPixels(0, 0, W, H, g.RGBA, g.FLOAT, all); short = 0; for (let k = 3; k < all.length; k += 4) if (!(all[k] >= c.spp)) short++; }
+        }
+        if (short) throw new Error(`${short} points are short of samples`);
+        // The picture is made here, from the numbers that were read back and counted: drawn on the card, it sometimes came with stale pieces from its cache.
+        const pic = paper.createImageData(W, H), px = pic.data; let r = (c.seed * 7919) | 1; const grain = () => { r ^= r << 13; r ^= r >>> 17; r ^= r << 5; return r / 4294967296; };
+        for (let y = 0, o = 0; y < H; y++) for (let x = 0, a = (H - 1 - y) * W * 4; x < W; x++, a += 4, o += 4) {
+          const k = c.expose / all[a + 3], n = (grain() + grain()) * .008;                                          // a grain that hides the steps in dark gradients
+          for (let q = 0; q < 3; q++) { const v = all[a + q] * k; px[o + q] = ((v * (2.51 * v + .03) / (v * (2.43 * v + .59) + .14)) ** (1 / 2.2) + n) * 255 + .5; }
+          px[o + 3] = 255;
+        }
+        paper.putImageData(pic, 0, 0);
       };
     },
   };

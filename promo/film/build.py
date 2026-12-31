@@ -6,7 +6,7 @@ program, layer by layer (Kadr.exe --promo-film), and the words, the camera and t
     python promo/film/build.py [--lang en|ru] [--art] [--keep] [--at 1.0,5.2] [--part 7.9,12.3] [--encode]
 
 Needs: pip install playwright pillow numpy, ffmpeg in PATH, a Release build of Kadr.
---at saves single moments for a look, --part shoots a piece. Output: promo/film/out/<lang>/film.mp4 and the light kadr-film-<lang>.mp4.
+--at saves single moments for a look, --part shoots a piece. Output: promo/film/out/<lang>/film-<music>.mp4 and the light kadr-film-<lang>-<music>.mp4.
 """
 import argparse, functools, http.server, io, json, shutil, subprocess, threading, time
 from concurrent.futures import ThreadPoolExecutor
@@ -133,22 +133,22 @@ def shoot(url, lang, out, todo):
 COLOUR = "format=gbrp,scale=out_color_matrix=bt709:out_range=tv:flags=lanczos+accurate_rnd+full_chroma_int+full_chroma_inp,format=yuv420p,setparams=range=tv:colorspace=bt709:color_primaries=bt709:color_trc=bt709"
 
 
-def encode(out, T, first=0, fps=60):
-    """The picture and the sound. A piece starts at its own frame, and so does its sound."""
-    sound.build(out / "sound.wav", T, T["stop2"])
-    subprocess.run(["ffmpeg", "-v", "error", "-y", "-framerate", str(fps), "-start_number", str(first), "-i", str(out / "frames" / "%05d.jpg"), "-ss", str(first / fps), "-i", str(out / "sound.wav"), "-shortest", "-c:a", "aac", "-b:a", "160k", "-c:v", "libx264", "-preset", "slow", "-crf", "17", "-pix_fmt", "yuv420p",
-                    "-x264-params", "aq-mode=3:aq-strength=0.9:deblock=-1,-1", "-vf", COLOUR, "-movflags", "+faststart", str(out / "film.mp4")], check=True)
+def encode(out, T, first=0, fps=60, music=("pulse",)):
+    """The picture, then the music under it: a master and a light copy (GitHub plays videos of up to 10 MB) for every style asked for."""
+    ff = lambda *a: subprocess.run(["ffmpeg", "-v", "error", "-y", *map(str, a)], check=True)
+    ff("-framerate", fps, "-start_number", first, "-i", out / "frames" / "%05d.jpg", "-c:v", "libx264", "-preset", "slow", "-crf", 17, "-x264-params", "aq-mode=3:aq-strength=0.9:deblock=-1,-1", "-vf", COLOUR, out / "picture.mp4")
     if first: return
-    # GitHub plays videos of up to 10 MB: the same film, its bits spread over two passes
-    light, log = out / f"kadr-film-{out.name}.mp4", str(out / "light")
-    video = ["-c:v", "libx264", "-preset", "slow", "-b:v", "2350k", "-pix_fmt", "yuv420p", "-x264-params", "aq-mode=3:rc-lookahead=60:vbv-maxrate=9000:vbv-bufsize=14000", "-passlogfile", log]
-    run = lambda *a: subprocess.run(["ffmpeg", "-v", "error", "-y", "-i", str(out / "film.mp4"), *video, *a], check=True)
-    run("-an", "-pass", "1", "-f", "null", "-"); run("-c:a", "aac", "-b:a", "128k", "-pass", "2", "-movflags", "+faststart", str(light))
-    print(", ".join(f"{f.name}: {f.stat().st_size / 1e6:.1f} MB" for f in (out / "film.mp4", light)))
+    light = ["-c:v", "libx264", "-preset", "slow", "-b:v", "2300k", "-pix_fmt", "yuv420p", "-x264-params", "aq-mode=3:rc-lookahead=60:vbv-maxrate=9000:vbv-bufsize=14000", "-passlogfile", out / "light", "-an"]
+    ff("-i", out / "picture.mp4", *light, "-pass", 1, "-f", "null", "-"); ff("-i", out / "picture.mp4", *light, "-pass", 2, out / "light.mp4")
+    for style in music:
+        sound.build(out / f"{style}.wav", T, T["stop2"], style)
+        for video, name in (("picture.mp4", f"film-{style}.mp4"), ("light.mp4", f"kadr-film-{out.name}-{style}.mp4")):
+            ff("-i", out / video, "-i", out / f"{style}.wav", "-map", "0:v", "-map", "1:a", "-c:v", "copy", "-c:a", "aac", "-b:a", "160k", "-movflags", "+faststart", out / name); print(f"{name}: {(out / name).stat().st_size / 1e6:.1f} MB")
 
 
 def main():
     a = argparse.ArgumentParser(); a.add_argument("--lang", default="en", choices=["en", "ru"]); a.add_argument("--at"); a.add_argument("--part")
+    a.add_argument("--music", default="pulse", help="pulse, warm, drums: one or several, with commas")
     a.add_argument("--art", action="store_true", help="draw the landscapes again"); a.add_argument("--keys", action="store_true", help="draw the keyboard again")
     a.add_argument("--keep", action="store_true", help="use the interface drawn last time"); a.add_argument("--encode", action="store_true", help="only put together the frames shot last time"); a.add_argument("--workers", type=int, default=4)
     o = a.parse_args(); out, url, t0 = HERE / "out" / o.lang, serve(), time.time(); out.mkdir(parents=True, exist_ok=True)
@@ -156,7 +156,8 @@ def main():
     if o.art or not (ART / "morning.jpg").exists(): art(url); lap("landscapes")
     if o.keys: keys(url); lap("keyboard")
     with sync_playwright() as p: b = p.chromium.launch(args=GPU); pg = page(b, f"{url}/film.html"); fps, end, T = pg.evaluate("[film.fps, film.end, film.T]"); b.close()
-    if o.encode: return encode(out, T)
+    music = o.music.split(",")
+    if o.encode: return encode(out, T, music=music)
     if o.at: todo = [(f"looks/{float(t):05.2f}.jpg", float(t)) for t in o.at.split(",")]
     else:
         lo, hi = map(float, o.part.split(",")) if o.part else (0, end); todo = [(f"frames/{f:05d}.jpg", f / fps) for f in range(round(lo * fps), round(hi * fps))]
@@ -166,7 +167,7 @@ def main():
     w = min(o.workers, len(todo))
     with ThreadPoolExecutor(w) as pool: list(pool.map(lambda i: shoot(url, o.lang, out, todo[i::w]), range(w)))
     lap(f"{len(todo)} frames")
-    if not o.at: encode(out, T, int(todo[0][0][7:12])); lap("film")
+    if not o.at: encode(out, T, int(todo[0][0][7:12]), music=music); lap("film")
 
 
 if __name__ == "__main__":

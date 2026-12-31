@@ -12,14 +12,15 @@ const settle = curve(.16, 1, .3, 1), move = curve(.66, 0, .12, 1), hand = curve(
 const mix = (a, b, k) => Array.isArray(a) ? a.map((v, i) => v + (b[i] - v) * k) : a + (b - a) * k, r2 = x => Math.round(x * 100) / 100;
 
 // ---------------------------------------------------------------- when everything happens
+// The music has 120 beats a minute, so a beat is half a second and exactly 30 frames. The cuts stand on it.
 const T = {
-  key: 1.9, press: 3.62, back: 3.86, stop: 4.06,                      // the lake, the key, the lake again: it stops
-  words2: 4.30, words2out: 5.95, down: 6.45, up: 7.35, bar: 7.42,      // choosing a part of it
-  lift: 7.95, lifted: 9.25, a0: 9.45, a1: 10.10, b0: 10.30, b1: 10.85, // the part comes out, an arrow on it
-  bank: 12.35, h0: 13.35, h1: 14.10, k1: 14.75, k2: 15.40,             // hiding a number
-  desk: 16.50, over: 17.10, click: 17.95,                              // one window
-  rec: 21.35, go: 23.00,                                               // and a film
-  end: 26.05, name: 27.15, stop2: 30.2 };
+  key: 2, press: 3.915, back: 4.25, stop: 4.5,                        // the lake, the key, the lake again: it stops
+  words2: 4.65, words2out: 6.10, down: 6.5, up: 7.5, bar: 7.55,        // choosing a part of it
+  lift: 8, lifted: 9.3, a0: 9.5, a1: 10, b0: 10.25, b1: 10.75,         // the part comes out, an arrow on it
+  bank: 12, h0: 13, h1: 13.75, k1: 14.5, k2: 15.25,                    // hiding a number
+  desk: 16, over: 16.45, click: 17,                                    // one window
+  rec: 20, go: 21.5,                                                   // and a film
+  end: 25.1, name: 26.25, stop2: 30 };
 const LAKE = { dusk: 1, seed: 66.47, sun: [-10, 3], fog: 1, cam: [3, 2.6, 8], look: [-6, 5], fov: .40 };
 const S = [330, 330, 760, 430], A = [936, 694], B = [652, 576], MID = [772, 678];
 const CARD = [500, 236, 600, 378], C = [450, 190, 700, 470], HIDE = [[530, 442], [1012, 512]];
