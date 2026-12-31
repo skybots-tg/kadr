@@ -208,8 +208,8 @@ namespace Kadr.Tests
         /// <summary>Against the real GitHub: what the latest release says about itself matches the file it offers.</summary>
         static void UpdatesLive()
         {
-            var r = System.Threading.Tasks.Task.Run(() => Updater.FetchManifestAsync()).GetAwaiter().GetResult();
-            Check("the latest release describes itself without the API", r != null, r?.Tag ?? "none");
+            var (v, r) = System.Threading.Tasks.Task.Run(async () => { var v = await Updater.PeekLatestAsync(); return (v, await Updater.FetchManifestAsync(v)); }).GetAwaiter().GetResult();
+            Check("the latest release describes itself without the API", r != null && r.Version == v, $"{v}, {r?.Tag ?? "none"}");
             if (r == null) return;
             using var c = new System.Net.Http.HttpClient();
             using var resp = c.Send(new System.Net.Http.HttpRequestMessage(System.Net.Http.HttpMethod.Head, r.DownloadUrl));

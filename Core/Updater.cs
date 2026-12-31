@@ -48,7 +48,7 @@ namespace Kadr.Core
         /// The latest version by where github.com redirects "releases/latest". Unlike the API it has no hourly limit
         /// per address, which a shared or VPN address uses up quickly. Null when it can't be told.
         /// </summary>
-        static async Task<Version> PeekLatestAsync(CancellationToken ct)
+        internal static async Task<Version> PeekLatestAsync(CancellationToken ct = default)
         {
             using var h = new HttpClientHandler { AllowAutoRedirect = false };
             using var c = new HttpClient(h) { Timeout = TimeSpan.FromSeconds(30) };
@@ -70,21 +70,23 @@ namespace Kadr.Core
         {
             var peek = await PeekLatestAsync(ct);
             if (peek != null && peek <= Current) return null;
-            var r = await FetchManifestAsync(ct) ?? await FetchLatestAsync(ct);
+            var r = await FetchManifestAsync(peek, ct) ?? await FetchLatestAsync(ct);
             return IsNewer(r) ? r : null;
         }
 
         /// <summary>
         /// The description release.py puts next to Kadr.exe. It comes from github.com like any file, so the API's hourly
-        /// limit doesn't touch it. Null when the release has none: then the API is asked.
+        /// limit doesn't touch it. Asked for by version: the "latest/download" address goes on pointing at the previous
+        /// release for minutes. Null when there is none: then the API is asked.
         /// </summary>
-        internal static async Task<Release> FetchManifestAsync(CancellationToken ct = default)
+        internal static async Task<Release> FetchManifestAsync(Version version, CancellationToken ct = default)
         {
+            if (version == null) return null;
             using var limit = CancellationTokenSource.CreateLinkedTokenSource(ct);
             limit.CancelAfter(TimeSpan.FromSeconds(30));
             try
             {
-                using var resp = await Http.GetAsync($"https://github.com/{Repo}/releases/latest/download/{ManifestName}", limit.Token);
+                using var resp = await Http.GetAsync($"https://github.com/{Repo}/releases/download/v{version}/{ManifestName}", limit.Token);
                 return resp.IsSuccessStatusCode ? ParseManifest(await resp.Content.ReadAsStringAsync(limit.Token)) : null;
             }
             catch (HttpRequestException) { return null; }
