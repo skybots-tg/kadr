@@ -1,28 +1,27 @@
 """
-Shoots the film about Kadr: the program draws its own interface moment by moment (Kadr.exe --promo-film),
-a headless Chrome adds the desktop behind it, the camera, the pointer and the keys, ffmpeg puts it together.
+Shoots the film about Kadr. Three things are drawn apart and meet in promo/film/film.html:
+the keyboard and the lake (path traced and ray marched on the graphics card, *.glsl.js), the real interface of the
+program, layer by layer (Kadr.exe --promo-film), and the words, the camera and the light (film.js). sound.py makes the sound. ffmpeg puts it together.
 
-    python promo/film/build.py [--lang en|ru] [--frames 0,60,120] [--art] [--keep] [--encode]
+    python promo/film/build.py [--lang en|ru] [--art] [--keep] [--at 1.0,5.2] [--part 7.9,12.3] [--encode]
 
-Needs: pip install playwright, ffmpeg in PATH, a Release build of Kadr. --frames saves single frames for a look.
-Output: promo/film/out/<lang>/film.mp4 and film.webp.
+Needs: pip install playwright pillow numpy, ffmpeg in PATH, a Release build of Kadr.
+--at saves single moments for a look, --part shoots a piece. Output: promo/film/out/<lang>/film.mp4.
 """
-import argparse, base64, functools, http.server, json, os, shutil, subprocess, threading, time
+import argparse, functools, http.server, io, json, shutil, subprocess, threading, time
 from concurrent.futures import ThreadPoolExecutor
 from pathlib import Path
+import numpy as np
+from PIL import Image, ImageFilter
 from playwright.sync_api import sync_playwright
+import sound
 
 HERE = Path(__file__).resolve().parent
 REPO = HERE.parent.parent
 KADR = REPO / "bin" / "Release" / "net8.0-windows" / "Kadr.exe"
 GPU = ["--use-angle=vulkan", "--enable-gpu", "--ignore-gpu-blocklist", "--force-color-profile=srgb"]
-SCALE = 2.5  # pixels per unit of the filmed screen: sharp at the closest shot
-ART = {
-    "wall": ((3200, 1800), dict(seed=59.34, cabin=0, sun=[-62, 9], warm=.8, fog=1.25, look=[-2, 7])),
-    "bay": ((640, 400), dict(seed=30.82, sun=[-100, 34], warm=.1, fog=.6, cam=[-6, 6, 24], look=[-9, 4])),
-    "shore": ((640, 400), dict(seed=9.43, sun=[-140, 22], warm=.7, fog=.8, cam=[4, 4, 30], look=[-20, 4])),
-    "dawn": ((640, 400), dict(seed=23.69, sun=[-34, 9], warm=1, fog=1.1, cam=[-12, 5, 12], look=[-3, 5])),
-}
+ART = HERE / "art"
+MORNING = dict(seed=12.4, cabin=0, sun=[-75, 10], warm=1.0, fog=.7, cam=[0, 3, 10], look=[0, 7], fov=.5)
 
 
 class Quiet(http.server.SimpleHTTPRequestHandler):
@@ -35,96 +34,122 @@ def serve():
     return f"http://127.0.0.1:{s.server_port}"
 
 
+def page(b, url, w=1920, h=1080, scale=1):
+    pg = b.new_page(viewport={"width": w, "height": h}, device_scale_factor=scale)
+    pg.on("pageerror", lambda e: print("page error:", str(e)[:600])); pg.goto(url)
+    return pg
+
+
 def art(url):
-    (HERE / "art").mkdir(exist_ok=True)
-    shutil.copy(REPO / "Assets" / "kadr.png", HERE / "art" / "kadr.png")
+    """The pictures that don't depend on the language."""
+    ART.mkdir(exist_ok=True)
     with sync_playwright() as p:
         b = p.chromium.launch(args=GPU)
-        for name, ((w, h), look) in ART.items():
-            pg = b.new_page(viewport={"width": w, "height": h})
-            pg.goto(url + "/lake.glsl.js")
-            pg.set_content(f"<style>*{{margin:0}}canvas{{display:block}}</style><canvas id=c width={w} height={h}></canvas>")
-            pg.add_script_tag(path=str(HERE / "lake.glsl.js"))
-            pg.evaluate(f"Lake.make(c, {json.dumps(look)})(0)")
-            pg.screenshot(path=str(HERE / "art" / f"{name}.jpg"), type="jpeg", quality=93)
-            pg.close()
+        pg = page(b, f"{url}/film.html"); look, t, piece = pg.evaluate("[film.LAKE, film.lakeStill, film.piece]"); pg.close()
+        def lake(name, look, t, w, h, clip=None):
+            pg = page(b, f"{url}/lake.glsl.js"); pg.set_content(f"<canvas id=c width={w} height={h}></canvas>"); pg.add_script_tag(path=str(HERE / "lake.glsl.js"))
+            data = pg.evaluate("""([look, t, clip]) => { Lake.make(c, look)(t); const [x, y, w, h] = clip || [0, 0, c.width, c.height], o = document.createElement('canvas'); o.width = w; o.height = h;
+                o.getContext('2d').drawImage(c, -x, -y); return fetch(o.toDataURL('image/png')).then(r => r.blob()).then(b => new Promise(k => { const f = new FileReader(); f.onload = () => k(f.result.split(',')[1]); f.readAsDataURL(b); })); }""", [look, t, clip])
+            import base64; im = Image.open(io.BytesIO(base64.b64decode(data))).convert("RGB"); im.save(ART / name, quality=96); pg.close()
+        lake("lake.png", look, t, 3840, 2160)
+        k = 4.8; lake("piece.jpg", look, t, 7680, 4320, [round(v * k) for v in piece])
+        lake("morning.jpg", MORNING, 0, 1560, 1060)
         b.close()
 
 
-def interface(url, lang, out, workers):
-    """The frozen screen, then every state of the overlay on top of it."""
-    shutil.rmtree(out / "kadr", ignore_errors=True)
-    (out / "kadr").mkdir(parents=True)
+def spoiled(path):
+    """A picture that lost some of its samples is covered with snow."""
+    im = Image.open(path).convert("L"); a, m = (np.asarray(i, np.float32) for i in (im, im.filter(ImageFilter.MedianFilter(3))))
+    return np.abs(a - m)[:1072].reshape(67, 16, 120, 16).mean((1, 3)).max() > 9
+
+
+def keys(url, only=None):
+    """The key, frame by frame, alone on the graphics card. What came out spoiled is drawn again."""
+    (ART / "key").mkdir(parents=True, exist_ok=True); name = lambda f: ART / "key" / f"{f:04d}.jpg"
     with sync_playwright() as p:
-        b = p.chromium.launch(args=GPU)
-        pg = b.new_page(viewport={"width": 1600, "height": 900}, device_scale_factor=SCALE)
-        pg.goto(f"{url}/film.html?lang={lang}")
-        job, freeze = pg.evaluate("film.job()"), pg.evaluate("film.freeze")
-        state = pg.evaluate("film.desk(film.freeze)")
-        pg.goto(f"{url}/desk.html?lang={lang}")
-        pg.evaluate("s => desk.load().then(() => desk.set(s))", state)
-        pg.screenshot(path=str(out / "screen.png"))
+        b = p.chromium.launch(args=GPU); pg = page(b, f"{url}/film.html"); n = pg.evaluate("film.keys"); shots = pg.evaluate("n => Array.from({ length: n }, (_, f) => keyShot(f))", n); pg.close()
+        pg = page(b, f"{url}/key.glsl.js"); pg.set_content("<style>*{margin:0}canvas{display:block}</style><canvas id=c width=1920 height=1080></canvas>")
+        pg.add_script_tag(path=str(HERE / "key.glsl.js")); pg.evaluate("window.d = Key.make(c)")
+        todo = list(only if only is not None else range(n))
+        for _ in range(5):
+            for f in todo: pg.evaluate("o => d(o)", shots[f]); pg.screenshot(path=str(name(f)), type="jpeg", quality=97)
+            todo = [f for f in todo if spoiled(name(f))]
+            if not todo: break
+            print("again:", todo, flush=True)
         b.close()
-    job |= {"screen": str(out / "screen.png"), "scale": SCALE, "lang": lang}
-    todo, result, runs = job["moments"], job["result"], []
-    for i in range(workers):
-        f = out / f"job{i}.json"
-        f.write_text(json.dumps(job | {"moments": todo[i::workers], "result": result if i == 0 else None}, ensure_ascii=False), encoding="utf-8")
-        runs.append(subprocess.Popen([str(KADR), "--promo-film", str(f), str(out / "kadr")]))
-    for r in runs: r.wait(600)
+    if todo: raise SystemExit(f"spoiled keyboard frames: {todo}")
+
+
+def interface(url, lang, out, workers, span):
+    """Everything the program draws for the film."""
+    shutil.rmtree(out / "kadr", ignore_errors=True); (out / "kadr").mkdir(parents=True)
+    with sync_playwright() as p:
+        b = p.chromium.launch(args=GPU); pg = page(b, f"{url}/film.html?lang={lang}")
+        jobs, card, win = pg.evaluate("s => film.jobs(...s)", span), *pg.evaluate("[film.card, film.windows[2]]"); pg.close()
+        pg = page(b, f"{url}/film.html?lang={lang}&only=card&x={card[0]}&y={card[1]}", 1600, 900, 3); pg.wait_for_timeout(300); pg.screenshot(path=str(out / "bank.png")); pg.close()
+        pg = page(b, f"{url}/film.html?lang={lang}&only=weather&x=0&y=0", win[2], win[3], 3); pg.wait_for_timeout(500); pg.screenshot(path=str(out / "weather.png")); pg.close()
+        b.close()
+    Image.new("RGB", (4800, 2700), "#f5f5f7").save(out / "desk.png")
+    screens = {"lake": ART / "lake.png", "bank": out / "bank.png", "desk": out / "desk.png"}
+    runs, places = [], {}
+    for name in screens:
+        j = jobs[name]; todo = j["moments"]; n = min(workers, 1 + len(todo) // 25)
+        for i in range(n):
+            f = out / f"job-{name}{i}.json"; extra = {}
+            if name == "desk": extra = {"clocks": jobs["clocks"], "shots": [{"file": "window.png", "window": str(out / "weather.png"), "scale": 3}]}
+            f.write_text(json.dumps(j | extra | {"screen": str(screens[name]), "lang": lang, "moments": todo[i::n]}, ensure_ascii=False), encoding="utf-8")
+            runs.append((f, subprocess.Popen([str(KADR), "--promo-film", str(f), str(out / "kadr")])))
+    for f, r in runs: r.wait(300)
     err = out / "kadr" / "error.txt"
     if err.exists(): raise SystemExit(err.read_text(encoding="utf-8"))
-    carets = {}
-    for i in range(workers): carets |= json.loads((out / f"job{i}.carets.json").read_text(encoding="utf-8"))
-    (out / "kadr" / "carets.json").write_text(json.dumps(carets), encoding="utf-8")
-    print(f"{lang}: {len(todo)} states of the interface")
+    for f, _ in runs: places |= json.loads(f.with_suffix(".places.json").read_text(encoding="utf-8"))
+    (out / "kadr" / "places.json").write_text(json.dumps(places), encoding="utf-8")
+    print(f"{lang}: {len(places)} pictures of the interface")
 
 
-def shoot(url, lang, out, frames):
+def shoot(url, lang, out, todo):
+    """todo: (file, moment). A fast moment is several exposures in one frame (never across a cut), added up as light, not as numbers."""
     with sync_playwright() as p:
-        b = p.chromium.launch(args=GPU)
-        pg = b.new_page(viewport={"width": 1920, "height": 1080})
-        pg.on("pageerror", lambda e: print("page error:", e))
-        pg.goto(f"{url}/film.html?lang={lang}")
-        pg.evaluate(f"film.load('out/{lang}/kadr')")
-        pg.evaluate("film.seek(0)")
-        first = base64.b64encode(pg.screenshot(type="jpeg", quality=98)).decode()
-        pg.evaluate("s => film.loop(s)", "data:image/jpeg;base64," + first)
-        for f in frames:
-            pg.evaluate("f => film.seek(f)", f)
-            pg.screenshot(path=str(out / "frames" / f"{f:05d}.jpg"), type="jpeg", quality=98)
+        b = p.chromium.launch(args=GPU); pg = page(b, f"{url}/film.html?lang={lang}"); pg.evaluate(f"film.load('out/{lang}/kadr')"); fps = pg.evaluate("film.fps")
+        for name, t in todo:
+            n = pg.evaluate("t => film.shutter(t)", t); path = out / name
+            if n == 1: pg.evaluate("t => film.seek(t)", t); pg.screenshot(path=str(path), type="jpeg", quality=98); continue
+            light = 0
+            for i in range(n):
+                pg.evaluate("t => film.seek(t)", t + (i + .5) / n * .55 / fps)
+                light = light + (np.asarray(Image.open(io.BytesIO(pg.screenshot(type="jpeg", quality=100))).convert("RGB"), np.float32) / 255) ** 2.2
+            Image.fromarray((np.clip((light / n) ** (1 / 2.2), 0, 1) * 255 + .5).astype(np.uint8)).save(path, quality=98, subsampling=0)
         b.close()
 
 
-def encode(out, fps):
-    """GitHub takes up to 10 MB of either: the MP4 for a player, the WebP for a picture that plays by itself."""
-    ff = lambda *x: subprocess.Popen(["ffmpeg", "-v", "error", "-y", "-framerate", str(fps), "-i", str(out / "frames" / "%05d.jpg"), *x])
-    runs = [ff("-c:v", "libx264", "-preset", "slow", "-crf", "21", "-pix_fmt", "yuv420p", "-vf", "scale=out_color_matrix=bt709:out_range=tv",
-               "-colorspace", "bt709", "-color_primaries", "bt709", "-color_trc", "bt709", "-movflags", "+faststart", str(out / "film.mp4")),
-            ff("-vf", "fps=30,scale=1080:-2:flags=lanczos", "-c:v", "libwebp_anim", "-q:v", "62", "-compression_level", "4", "-loop", "0", str(out / "film.webp"))]
-    if any([r.wait() for r in runs]): raise SystemExit("ffmpeg failed")
-    print({f.name: f"{f.stat().st_size / 1e6:.1f} MB" for f in (out / "film.mp4", out / "film.webp")})
+def encode(out, T, first=0, fps=60):
+    """The picture and the sound. A piece starts at its own frame, and so does its sound."""
+    sound.build(out / "sound.wav", T, T["stop2"])
+    subprocess.run(["ffmpeg", "-v", "error", "-y", "-framerate", str(fps), "-start_number", str(first), "-i", str(out / "frames" / "%05d.jpg"), "-ss", str(first / fps), "-i", str(out / "sound.wav"), "-shortest", "-c:a", "aac", "-b:a", "160k", "-c:v", "libx264", "-preset", "slow", "-crf", "17", "-pix_fmt", "yuv420p",
+                    "-x264-params", "aq-mode=3:aq-strength=0.9:deblock=-1,-1", "-vf", "scale=out_color_matrix=bt709:out_range=tv", "-colorspace", "bt709", "-color_primaries", "bt709", "-color_trc", "bt709", "-movflags", "+faststart", str(out / "film.mp4")], check=True)
+    print(f"film.mp4: {(out / 'film.mp4').stat().st_size / 1e6:.1f} MB")
 
 
 def main():
-    a = argparse.ArgumentParser(); a.add_argument("--lang", default="en", choices=["en", "ru"]); a.add_argument("--frames"); a.add_argument("--art", action="store_true", help="draw the landscapes again")
-    a.add_argument("--encode", action="store_true", help="only put together the frames shot last time")
-    a.add_argument("--keep", action="store_true", help="use the interface drawn last time"); a.add_argument("--workers", type=int, default=6)
-    o = a.parse_args()
-    out, url, t0 = HERE / "out" / o.lang, serve(), time.time()
-    if o.encode: return encode(out, 60)
-    lap = lambda what: print(f"{what}: {time.time() - t0:.0f} s")
-    if o.art or not (HERE / "art" / "wall.jpg").exists(): art(url); lap("pictures")
-    if not o.keep: interface(url, o.lang, out, o.workers); lap("interface")
-    with sync_playwright() as p:
-        b = p.chromium.launch(); pg = b.new_page(); pg.goto(f"{url}/film.html?lang={o.lang}"); n, fps = pg.evaluate("[film.frames, film.fps]"); b.close()
-    shutil.rmtree(out / "frames", ignore_errors=True); (out / "frames").mkdir(parents=True)
-    todo = [int(x) for x in o.frames.split(",")] if o.frames else list(range(n))
+    a = argparse.ArgumentParser(); a.add_argument("--lang", default="en", choices=["en", "ru"]); a.add_argument("--at"); a.add_argument("--part")
+    a.add_argument("--art", action="store_true", help="draw the landscapes again"); a.add_argument("--keys", action="store_true", help="draw the keyboard again")
+    a.add_argument("--keep", action="store_true", help="use the interface drawn last time"); a.add_argument("--encode", action="store_true", help="only put together the frames shot last time"); a.add_argument("--workers", type=int, default=4)
+    o = a.parse_args(); out, url, t0 = HERE / "out" / o.lang, serve(), time.time(); out.mkdir(parents=True, exist_ok=True)
+    lap = lambda what: print(f"{what}: {time.time() - t0:.0f} s", flush=True)
+    if o.art or not (ART / "morning.jpg").exists(): art(url); lap("landscapes")
+    if o.keys: keys(url); lap("keyboard")
+    with sync_playwright() as p: b = p.chromium.launch(args=GPU); pg = page(b, f"{url}/film.html"); fps, end, T = pg.evaluate("[film.fps, film.end, film.T]"); b.close()
+    if o.encode: return encode(out, T)
+    if o.at: todo = [(f"looks/{float(t):05.2f}.jpg", float(t)) for t in o.at.split(",")]
+    else:
+        lo, hi = map(float, o.part.split(",")) if o.part else (0, end); todo = [(f"frames/{f:05d}.jpg", f / fps) for f in range(round(lo * fps), round(hi * fps))]
+    if not o.keep: interface(url, o.lang, out, o.workers, [0, end]); lap("interface")
+    where = out / ("looks" if o.at else "frames"); where.mkdir(exist_ok=True)
+    if not o.part: [f.unlink() for f in where.glob("*.jpg")]
     w = min(o.workers, len(todo))
     with ThreadPoolExecutor(w) as pool: list(pool.map(lambda i: shoot(url, o.lang, out, todo[i::w]), range(w)))
     lap(f"{len(todo)} frames")
-    if o.frames: return
-    encode(out, fps); lap("film")
+    if not o.at: encode(out, T, int(todo[0][0][7:12])); lap("film")
 
 
 if __name__ == "__main__":

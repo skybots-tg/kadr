@@ -1,4 +1,5 @@
 using System;
+using System.Collections.Generic;
 using System.Linq;
 using System.Windows;
 using System.Windows.Controls;
@@ -878,7 +879,7 @@ namespace Kadr.Capture
 
         // ------------------------------------------------------------------ promo rendering (README images)
 
-        System.Windows.Media.Imaging.BitmapSource RenderOffscreen(Action before = null)
+        System.Windows.Media.Imaging.BitmapSource RenderOffscreen()
         {
             _dim.BeginAnimation(OpacityProperty, null); _dim.Opacity = 1;
             foreach (var el in new FrameworkElement[] { _toolbar.Main, _toolbar.Options, _record?.Panel ?? _hint, _hint })
@@ -895,7 +896,6 @@ namespace Kadr.Capture
                 _root.UpdateLayout();
                 if (_st == St.Editing) PlaceToolbar();
             }
-            before?.Invoke();
             var rtb = new System.Windows.Media.Imaging.RenderTargetBitmap((int)MonW, (int)MonH, 96 * _s, 96 * _s, PixelFormats.Pbgra32);
             rtb.Render(_root);
             rtb.Freeze();
@@ -929,18 +929,18 @@ namespace Kadr.Capture
             return RenderOffscreen();
         }
 
-        /// <summary>One moment of a film: the overlay as it looks with this much selected, drawn and typed.</summary>
-        internal System.Windows.Media.Imaging.BitmapSource PromoMoment(PromoFilm.Moment m)
+        /// <summary>
+        /// One moment of a film: the overlay with this much selected, drawn and typed. Only the layers asked for are drawn,
+        /// on nothing, so that the film can hold them at different depths; <paramref name="at"/> is where they are, in DIPs.
+        /// </summary>
+        internal System.Windows.Media.Imaging.BitmapSource PromoMoment(PromoFilm.Moment m, IReadOnlyList<WindowInfo> windows, out Rect at)
         {
             _hint.Visibility = _loupe.Visibility = _hoverRect.Visibility = _hoverLabel.Visibility = Visibility.Collapsed;
             _hoverWin = null;
             var cursor = new Point(m.Cursor[0], m.Cursor[1]);
-            if (m.Phase == "idle")
-            {
-                ResetToIdle();
-                ShowHint();
-                UpdateIdleHover(cursor);
-            }
+            if (m.Phase == "record" != _session.Record) { _session.SetRecord(m.Phase == "record"); ResetToIdle(); _toolbarShown = false; }
+            if (m.Phase == "idle") { ResetToIdle(); ShowHint(); ShowLoupe(cursor); }
+            else if (m.Phase == "window") { ResetToIdle(); ShowWindowHover(windows[m.Window], true); }
             else
             {
                 _st = m.Phase == "select" ? St.Selecting : St.Editing;
@@ -949,20 +949,46 @@ namespace Kadr.Capture
                 else
                 {
                     var items = m.Items();
+                    if (m.BlurKind is { } kind) _surface.BlurKind = (BlurKind)kind;
                     _surface.Load(items);
                     _surface.Tool = Enum.Parse<Tool>(m.Tool ?? "None");
                     _surface.Select(m.Picked && items.Count > 0 ? _surface.Items[^1] : null);
                 }
                 UpdateSelectionVisuals();
             }
-            return RenderOffscreen(() =>
+
+            var layers = new Dictionary<string, FrameworkElement[]>
             {
-                _dim.Opacity = m.Dim;
-                _hint.Opacity = m.Dim;
-                _toolbar.Main.Opacity = Math.Clamp(m.Bar, 0, 1);
-                _toolbar.Main.RenderTransform = new TranslateTransform(0, m.BarShift);
-                _toolbar.Options.Opacity = Math.Clamp(m.Bar, 0, 1);
-            });
+                ["marks"] = new FrameworkElement[] { _surface },
+                ["frame"] = _handles.Concat(new FrameworkElement[] { _selShade, _selBorder }).ToArray(),
+                ["size"] = new FrameworkElement[] { _sizeLabel },
+                ["loupe"] = new FrameworkElement[] { _loupe },
+                ["hint"] = new FrameworkElement[] { _hint },
+                ["bar"] = new FrameworkElement[] { _record != null && _session.Record ? _record.Panel : _toolbar.Main },
+                ["options"] = new FrameworkElement[] { _toolbar.Options },
+                ["window"] = new FrameworkElement[] { _hoverRect },
+                ["title"] = new FrameworkElement[] { _hoverLabel },
+            };
+            var shown = m.Layers.SelectMany(l => layers[l]).ToHashSet();
+            RenderOffscreen();
+            var all = _root.Children.Cast<UIElement>().Where(c => c != _chrome).Concat(_chrome.Children.Cast<UIElement>()).ToList();
+            foreach (var e in all) e.Opacity = shown.Contains(e) ? 1 : 0;
+            _root.UpdateLayout();
+            at = Rect.Empty;
+            if (m.Clip is { } c) at = new Rect(c[0], c[1], c[2], c[3]);
+            else foreach (var e in shown.Where(e => e.IsVisible || e.Visibility == Visibility.Visible)) at.Union(e.TransformToAncestor(_root).TransformBounds(new Rect(e.RenderSize)));
+            if (m.Clip == null) at.Inflate(34, 34); // room for the shadows
+            at = new Rect(Math.Floor(at.X), Math.Floor(at.Y), Math.Ceiling(at.Width), Math.Ceiling(at.Height));
+
+            double k = _s * m.Zoom;
+            var v = new DrawingVisual();
+            using (var dc = v.RenderOpen())
+                dc.DrawRectangle(new VisualBrush(_root) { Stretch = Stretch.Fill, ViewboxUnits = BrushMappingMode.Absolute, Viewbox = at }, null, new Rect(at.Size));
+            var rtb = new System.Windows.Media.Imaging.RenderTargetBitmap((int)Math.Round(at.Width * k), (int)Math.Round(at.Height * k), 96 * k, 96 * k, PixelFormats.Pbgra32);
+            rtb.Render(v);
+            rtb.Freeze();
+            foreach (var e in all) e.Opacity = 1;
+            return rtb;
         }
 
         public System.Windows.Media.Imaging.BitmapSource PromoWindowHover(WindowInfo w)
