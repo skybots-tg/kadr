@@ -70,14 +70,16 @@ namespace Kadr.UI
         }
     }
 
-    /// <summary>The bar under the area to be filmed: what to hear, whether to count down, and the button that starts it.</summary>
+    /// <summary>The bar under the area to be filmed: what to hear, and two ways to start, at once or after a countdown.</summary>
     public sealed class RecordPanel
     {
         public static readonly Color Red = Color.FromRgb(255, 59, 48);
         static readonly Color RedHover = Color.FromRgb(255, 94, 85);
 
         public readonly GlassPanel Panel = new();
-        public event Action RecordClicked, CloseClicked;
+        /// <summary>Start filming; true — after a countdown.</summary>
+        public event Action<bool> RecordClicked;
+        public event Action CloseClicked;
 
         public RecordPanel()
         {
@@ -97,24 +99,40 @@ namespace Kadr.UI
             };
             bar.Children.Add(mic);
 
-            var count = new ToggleChip(L.T("Отсчёт 3 с", "3 s countdown"), Icons.Timer, Icons.Timer, L.T("Время приготовиться: запись начнётся через три секунды", "Time to get ready: filming starts in three seconds"), s.RecordCountdown);
-            count.Changing = v => { s.RecordCountdown = v; return true; };
-            bar.Children.Add(count);
+            // the switches end here, the buttons begin: the countdown is a second way to start, not a setting
+            bar.Children.Add(new Rectangle { Width = 1, Height = 18, Fill = Theme.Divider, Margin = new Thickness(6, 0, 6, 0), VerticalAlignment = VerticalAlignment.Center });
 
-            var go = new StackPanel { Orientation = Orientation.Horizontal, HorizontalAlignment = HorizontalAlignment.Center, VerticalAlignment = VerticalAlignment.Center };
-            go.Children.Add(new Ellipse { Width = 10, Height = 10, Fill = Brushes.White, VerticalAlignment = VerticalAlignment.Center });
-            go.Children.Add(new TextBlock { Text = L.T("Записать", "Record"), Foreground = Brushes.White, FontSize = 13, FontWeight = FontWeights.SemiBold, Margin = new Thickness(8, 0, 0, 1), VerticalAlignment = VerticalAlignment.Center, FontFamily = KFonts.Family });
-            var start = new Border { Child = go, Height = 32, MinWidth = 112, CornerRadius = new CornerRadius(8), Margin = new Thickness(8, 0, 2, 0), Background = new SolidColorBrush(Red), ToolTip = L.T("Начать запись — Enter", "Start recording — Enter") };
-            start.MouseEnter += (_, _) => start.Background = new SolidColorBrush(RedHover);
-            start.MouseLeave += (_, _) => start.Background = new SolidColorBrush(Red);
-            start.MouseLeftButtonDown += (_, e) => e.Handled = true;
-            start.MouseLeftButtonUp += (_, e) => { e.Handled = true; RecordClicked?.Invoke(); };
-            bar.Children.Add(start);
+            var later = StartButton(Icons.Make(Icons.Timer, 16, Icons.Ink, 1.8), L.T("Отсчёт 3 с", "3 s countdown"), 12.5, Brushes.Transparent, Theme.Hover,
+                L.T("Начать запись через три секунды, чтобы успеть приготовиться", "Start recording in three seconds, with time to get ready"), countdown: true);
+            later.BorderBrush = Theme.SegmentOn;
+            later.BorderThickness = new Thickness(1);
+            later.Padding = new Thickness(9, 0, 11, 0);
+            later.Margin = new Thickness(2, 0, 2, 0);
+            bar.Children.Add(later);
+
+            var now = StartButton(new Ellipse { Width = 10, Height = 10, Fill = Brushes.White, VerticalAlignment = VerticalAlignment.Center }, L.T("Записать", "Record"), 13, new SolidColorBrush(Red), new SolidColorBrush(RedHover),
+                L.T("Начать запись сразу — Enter", "Start recording at once — Enter"), countdown: false);
+            now.MinWidth = 112;
+            now.Margin = new Thickness(6, 0, 2, 0);
+            bar.Children.Add(now);
 
             var close = new ToolButton(Icons.Make(Icons.Close, 16), L.T("Отмена — Esc", "Cancel — Esc"));
             close.Click += () => CloseClicked?.Invoke();
             bar.Children.Add(close);
             Panel.Content.Child = bar;
+        }
+
+        Border StartButton(UIElement icon, string text, double size, Brush fill, Brush hover, string tip, bool countdown)
+        {
+            var row = new StackPanel { Orientation = Orientation.Horizontal, HorizontalAlignment = HorizontalAlignment.Center, VerticalAlignment = VerticalAlignment.Center };
+            row.Children.Add(icon);
+            row.Children.Add(new TextBlock { Text = text, Foreground = Brushes.White, FontSize = size, FontWeight = FontWeights.SemiBold, Margin = new Thickness(countdown ? 6 : 8, 0, 0, 1), VerticalAlignment = VerticalAlignment.Center, FontFamily = KFonts.Family });
+            var b = new Border { Child = row, Height = 32, CornerRadius = new CornerRadius(8), Background = fill, ToolTip = tip };
+            b.MouseEnter += (_, _) => b.Background = hover;
+            b.MouseLeave += (_, _) => b.Background = fill;
+            b.MouseLeftButtonDown += (_, e) => e.Handled = true;
+            b.MouseLeftButtonUp += (_, e) => { e.Handled = true; RecordClicked?.Invoke(countdown); };
+            return b;
         }
     }
 }

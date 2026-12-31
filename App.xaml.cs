@@ -352,7 +352,7 @@ namespace Kadr
             else OpenCapture(false, record: true);
         }
 
-        void BeginRecording(MonitorInfo m, Int32Rect area)
+        void BeginRecording(MonitorInfo m, Int32Rect area, bool countdown)
         {
             if (RecordingSession.Current != null)
             {
@@ -385,7 +385,7 @@ namespace Kadr
                     counting = session.CountingDown;
                     ApplyHotkeys();
                 };
-                session.Start(s.RecordCountdown);
+                session.Start(countdown);
             }
             catch (Exception ex)
             {

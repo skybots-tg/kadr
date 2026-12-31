@@ -295,10 +295,10 @@ namespace Kadr.Capture
             UpdateCursor();
         }
 
-        void StartRecording()
+        void StartRecording(bool countdown)
         {
             var r = SelInt();
-            _session.StartRecording(Monitor, new Int32Rect(Monitor.Bounds.X + r.X, Monitor.Bounds.Y + r.Y, r.Width, r.Height));
+            _session.StartRecording(Monitor, new Int32Rect(Monitor.Bounds.X + r.X, Monitor.Bounds.Y + r.Y, r.Width, r.Height), countdown);
         }
 
         /// <summary>The bar that goes with the selection: markup tools for a picture, sound and start for a video.</summary>
@@ -817,7 +817,7 @@ namespace Kadr.Capture
             // editing
             e.Handled = true;
             bool arrow = key is Key.Left or Key.Right or Key.Up or Key.Down;
-            if (_session.Record && !arrow) { if (key == Key.Enter && !e.IsRepeat) StartRecording(); else e.Handled = false; }
+            if (_session.Record && !arrow) { if (key == Key.Enter && !e.IsRepeat) StartRecording(countdown: false); else e.Handled = false; }
             else if (key == Key.Enter || (ctrl && key == Key.C)) Finish(FinishAction.Copy);
             else if (ctrl && key == Key.S) Finish(FinishAction.Save);
             else if (ctrl && key == Key.P) Finish(FinishAction.Pin);
