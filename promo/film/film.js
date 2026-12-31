@@ -153,7 +153,7 @@ function deskScene(t) {
   const on = t >= T.desk && t < T.rec; $('desk').style.display = on ? 'block' : 'none'; if (!on) return;
   const u = t - T.desk, f = move(part(t, T.click, T.click + 1.25)), drift = part(t, T.click, T.rec);
   const v0 = mix([800, 470, 1.24, 12, -10, 2], [800, 466, 1.30, 7, -5, 1], settle(part(u, 0, 2.4)));
-  view($('deskIn'), mix(v0, mix([560, 470, 1.26, 9, -27, 3.2], [566, 468, 1.31, 5, -14, 1.6], drift), f));
+  view($('deskIn'), mix(v0, mix([536, 470, 1.24, 9, -27, 3.2], [540, 468, 1.28, 5, -14, 1.6], drift), f));
   [['notes', -90], ['cal', -45]].forEach(([id, z], i) => { const e = $(id), [x, y] = WINDOWS[i]; e.style.transform = `translate3d(${x - f * (i ? -260 : 260)}px, ${y + f * 60}px, ${z - f * 700}px)`; e.style.opacity = 1 - soft(part(t, T.click + .05, T.click + .75)); e.style.filter = f > .001 ? `blur(${f * 16}px)` : ''; });
   $('weather').style.transform = `translate3d(${W[0]}px, ${W[1]}px, ${f * 60}px)`; const cut = $('cut'), on2 = t >= T.click;
   $('weather').style.visibility = on2 ? 'hidden' : 'visible'; $('weather').style.boxShadow = '0 0 0 1px rgba(0,0,0,.10), 0 28px 70px rgba(30,36,50,.24)';

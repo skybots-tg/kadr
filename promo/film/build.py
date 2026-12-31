@@ -6,7 +6,7 @@ program, layer by layer (Kadr.exe --promo-film), and the words, the camera and t
     python promo/film/build.py [--lang en|ru] [--art] [--keep] [--at 1.0,5.2] [--part 7.9,12.3] [--encode]
 
 Needs: pip install playwright pillow numpy, ffmpeg in PATH, a Release build of Kadr.
---at saves single moments for a look, --part shoots a piece. Output: promo/film/out/<lang>/film.mp4.
+--at saves single moments for a look, --part shoots a piece. Output: promo/film/out/<lang>/film.mp4 and the light kadr-film-<lang>.mp4.
 """
 import argparse, functools, http.server, io, json, shutil, subprocess, threading, time
 from concurrent.futures import ThreadPoolExecutor
@@ -57,10 +57,17 @@ def art(url):
         b.close()
 
 
-def spoiled(path):
-    """A picture that lost some of its samples is covered with snow."""
+def grain(path):
+    """How rough every little square of a picture is."""
     im = Image.open(path).convert("L"); a, m = (np.asarray(i, np.float32) for i in (im, im.filter(ImageFilter.MedianFilter(3))))
-    return np.abs(a - m)[:1072].reshape(67, 16, 120, 16).mean((1, 3)).max() > 9
+    return np.abs(a - m)[:1072].reshape(67, 16, 120, 16).mean((1, 3))
+
+
+def spoiled(files):
+    """Which pictures of a slow shot lost samples: a patch of snow that their neighbours don't have. (The key that moves is no snow.)"""
+    with ThreadPoolExecutor(6) as pool: g = np.stack(list(pool.map(grain, files)))
+    g[:, 24:56, 58:] = 0
+    return [i for i in range(len(g)) if (g[i] - np.median(g[[j for j in range(max(0, i - 4), min(len(g), i + 5)) if j != i]], 0)).max() > 1.9]
 
 
 def keys(url, only=None):
@@ -73,7 +80,7 @@ def keys(url, only=None):
         todo = list(only if only is not None else range(n))
         for _ in range(5):
             for f in todo: pg.evaluate("o => d(o)", shots[f]); pg.screenshot(path=str(name(f)), type="jpeg", quality=97)
-            todo = [f for f in todo if spoiled(name(f))]
+            todo = spoiled([name(f) for f in range(n)])
             if not todo: break
             print("again:", todo, flush=True)
         b.close()
@@ -127,7 +134,13 @@ def encode(out, T, first=0, fps=60):
     sound.build(out / "sound.wav", T, T["stop2"])
     subprocess.run(["ffmpeg", "-v", "error", "-y", "-framerate", str(fps), "-start_number", str(first), "-i", str(out / "frames" / "%05d.jpg"), "-ss", str(first / fps), "-i", str(out / "sound.wav"), "-shortest", "-c:a", "aac", "-b:a", "160k", "-c:v", "libx264", "-preset", "slow", "-crf", "17", "-pix_fmt", "yuv420p",
                     "-x264-params", "aq-mode=3:aq-strength=0.9:deblock=-1,-1", "-vf", "scale=out_color_matrix=bt709:out_range=tv", "-colorspace", "bt709", "-color_primaries", "bt709", "-color_trc", "bt709", "-movflags", "+faststart", str(out / "film.mp4")], check=True)
-    print(f"film.mp4: {(out / 'film.mp4').stat().st_size / 1e6:.1f} MB")
+    if first: return
+    # GitHub plays videos of up to 10 MB: the same film, its bits spread over two passes
+    light, log = out / f"kadr-film-{out.name}.mp4", str(out / "light")
+    video = ["-c:v", "libx264", "-preset", "slow", "-b:v", "2350k", "-pix_fmt", "yuv420p", "-x264-params", "aq-mode=3:rc-lookahead=60:vbv-maxrate=9000:vbv-bufsize=14000", "-passlogfile", log]
+    run = lambda *a: subprocess.run(["ffmpeg", "-v", "error", "-y", "-i", str(out / "film.mp4"), *video, *a], check=True)
+    run("-an", "-pass", "1", "-f", "null", "-"); run("-c:a", "aac", "-b:a", "128k", "-pass", "2", "-movflags", "+faststart", str(light))
+    print(", ".join(f"{f.name}: {f.stat().st_size / 1e6:.1f} MB" for f in (out / "film.mp4", light)))
 
 
 def main():

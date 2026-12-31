@@ -117,7 +117,9 @@ void main(){ vec4 s=texelFetch(T,ivec2(gl_FragCoord.xy),0); vec3 c=s.rgb/max(s.a
       const leg = g.createTexture(); g.activeTexture(g.TEXTURE1); g.bindTexture(g.TEXTURE_2D, leg); g.texImage2D(g.TEXTURE_2D, 0, g.R8, g.RED, g.UNSIGNED_BYTE, legends()); g.generateMipmap(g.TEXTURE_2D); g.texParameteri(g.TEXTURE_2D, g.TEXTURE_MIN_FILTER, g.LINEAR);
       g.activeTexture(g.TEXTURE0);
       const u = (p, n) => g.getUniformLocation(p, n);
-      return (o = {}) => {
+      // waits for the card without touching the picture. Under load it still loses a piece now and then: build.py looks for that
+      const done = async () => { const s = g.fenceSync(g.SYNC_GPU_COMMANDS_COMPLETE, 0); g.flush(); while (g.getSyncParameter(s, g.SYNC_STATUS) !== g.SIGNALED) await new Promise(k => setTimeout(k)); g.deleteSync(s); };
+      return async (o = {}) => {
         const c = { cam: [-3.6, 6.2, 9.6], at: [-1.35, .3, .1], fov: .33, aperture: .20, focus: 0, press: [0, 0], glow: 1, light: 1, expose: 1.25, shift: [0, 0], spp: 64, seed: 1, ...o };
         const dist = Math.hypot(...[0, 1, 2].map(i => c.cam[i] - c.at[i])), w = c.at.map((v, i) => (v - c.cam[i]) / dist);
         const key = [0, .4, .1], focus = (c.focus || key.reduce((s, v, i) => s + (v - c.cam[i]) * w[i], 0)) + (c.rack || 0); // rack: how far from the key the lens is still looking
@@ -126,8 +128,8 @@ void main(){ vec4 s=texelFetch(T,ivec2(gl_FragCoord.xy),0); vec3 c=s.rgb/max(s.a
         g.uniform1f(u(P, 'PRESS0'), c.press[0]); g.uniform1f(u(P, 'PRESS1'), c.press[1]); g.uniform1f(u(P, 'GLOW'), c.glow); g.uniform1f(u(P, 'LIGHT'), c.light); g.uniform2f(u(P, 'SHIFT'), ...c.shift); g.uniform1i(u(P, 'LEGEND'), 1);
         const n = 8; // short passes: a card taken away in the middle of a long one loses pieces of the picture
         g.uniform1i(u(P, 'N'), n);
-        for (let i = 0; i < c.spp / n; i++) { g.uniform1i(u(P, 'FRAME'), c.seed * 4096 + i); g.bindTexture(g.TEXTURE_2D, from.x); g.bindFramebuffer(g.FRAMEBUFFER, to.f); g.drawArrays(g.TRIANGLES, 0, 3); [from, to] = [to, from]; if (i % 8 === 7) g.readPixels(0, 0, 1, 1, g.RGBA, g.FLOAT, new Float32Array(4)); }  // a short queue: the screen stays alive
-        g.bindTexture(g.TEXTURE_2D, from.x); g.bindFramebuffer(g.FRAMEBUFFER, null); g.useProgram(Q); g.uniform1i(u(Q, 'T'), 0); g.uniform1f(u(Q, 'EXPOSE'), c.expose); g.uniform1i(u(Q, 'SEED'), c.seed); g.drawArrays(g.TRIANGLES, 0, 3); g.finish();
+        for (let i = 0; i < c.spp / n; i++) { g.uniform1i(u(P, 'FRAME'), c.seed * 4096 + i); g.bindTexture(g.TEXTURE_2D, from.x); g.bindFramebuffer(g.FRAMEBUFFER, to.f); g.drawArrays(g.TRIANGLES, 0, 3); [from, to] = [to, from]; if (i % 8 === 7) await done(); }  // a short queue: the screen stays alive
+        g.bindTexture(g.TEXTURE_2D, from.x); g.bindFramebuffer(g.FRAMEBUFFER, null); g.useProgram(Q); g.uniform1i(u(Q, 'T'), 0); g.uniform1f(u(Q, 'EXPOSE'), c.expose); g.uniform1i(u(Q, 'SEED'), c.seed); g.drawArrays(g.TRIANGLES, 0, 3); await done();
       };
     },
   };
