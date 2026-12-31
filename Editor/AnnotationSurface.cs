@@ -192,14 +192,15 @@ namespace Kadr.Editor
                 return;
             }
             var fill = new SolidColorBrush(Colors.White);
-            var border = new Pen(new SolidColorBrush(Accent), 1.5);
+            var graphite = new SolidColorBrush(Color.FromRgb(22, 22, 24));
+            var border = new Pen(graphite, 1.5);
             var shadow = new Pen(new SolidColorBrush(Color.FromArgb(55, 0, 0, 0)), 3);
             for (int i = 0; i < hs.Length; i++)
             {
                 bool mid = a is ArrowAnnotation && i == 2;
                 double r = mid ? 4 : 4.5;
                 dc.DrawEllipse(null, shadow, hs[i], r + 0.5, r + 0.5);
-                dc.DrawEllipse(mid ? new SolidColorBrush(Accent) : fill, mid ? new Pen(fill, 1.5) : border, hs[i], r, r);
+                dc.DrawEllipse(mid ? graphite : fill, mid ? new Pen(fill, 1.5) : border, hs[i], r, r);
             }
         }
 

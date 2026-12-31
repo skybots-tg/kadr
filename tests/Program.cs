@@ -95,6 +95,7 @@ namespace Kadr.Tests
             ["preview"] = new (string, Action)[] { ("Preview", Preview) },
             ["column"] = new (string, Action)[] { ("Preview column", PreviewColumn) },
             ["cards"] = new (string, Action)[] { ("Preview cards", PreviewLooks) },
+            ["bars"] = new (string, Action)[] { ("Markup bar", Bars) },
             ["overlay"] = new (string, Action)[] { ("Overlay", Overlay) },
             ["video"] = new (string, Action)[] { ("Recording clock", ClockRules), ("Recording sound", SoundRules), ("Recording places", PlaceRules), ("Recording windows", RecordLooks) },
             ["video-area"] = new (string, Action)[] { ("Choosing what to film", RecordOverlay) },
@@ -245,6 +246,125 @@ namespace Kadr.Tests
             Check("a new colour doesn't repaint the last arrow", s.Items[0].Color == AnnotationSurface.Palette[0]);
         }
 
+        /// <summary>The screen under the bar: desk.png next to the output folder, or a checkerboard.</summary>
+        static PixelImage Desk(string name = "desk")
+        {
+            string desk = Path.Combine(_out, "..", name + ".png");
+            return File.Exists(desk)
+                ? PixelImage.FromBitmap(BitmapDecoder.Create(new Uri(Path.GetFullPath(desk)), BitmapCreateOptions.None, BitmapCacheOption.OnLoad).Frames[0], _scale)
+                : Checker(2560, 1440, _scale);
+        }
+
+        static (CaptureSession, OverlayWindow, Kadr.UI.Toolbar, AnnotationSurface) OpenOverlay(PixelImage img, Rect area)
+        {
+            var mon = new MonitorInfo { Bounds = new Int32Rect(-6000, 0, img.Width, img.Height), WorkArea = new Int32Rect(-6000, 0, img.Width, img.Height), Scale = _scale };
+            var session = new CaptureSession(new ScreenSnapshot { Image = img, VirtualBounds = mon.Bounds, Monitors = new() { mon }, Windows = new() }, _ => { });
+            var o = new OverlayWindow(session, mon, img) { ShowActivated = false };
+            ((List<OverlayWindow>)Get(session, "_overlays")).Add(o);
+            o.Show(); Pump(150);
+            o.SelectArea(area); Pump(500);
+            return (session, o, (Kadr.UI.Toolbar)Get(o, "_toolbar"), (AnnotationSurface)Get(o, "_surface"));
+        }
+
+        static IEnumerable<T> All<T>(DependencyObject d) where T : DependencyObject
+        {
+            for (int i = 0; i < VisualTreeHelper.GetChildrenCount(d); i++)
+            {
+                var c = VisualTreeHelper.GetChild(d, i);
+                if (c is T hit) yield return hit;
+                foreach (var x in All<T>(c)) { yield return x; }
+            }
+        }
+
+        static void Press(DependencyObject bar, string tip)
+        {
+            var el = All<FrameworkElement>(bar).First(e => e.ToolTip is string t && t.StartsWith(tip));
+            if (el is ToolButton b) ((Action)Get(b, "Click"))();
+            else el.RaiseEvent(new MouseButtonEventArgs(Mouse.PrimaryDevice, Environment.TickCount, MouseButton.Left) { RoutedEvent = UIElement.MouseLeftButtonDownEvent });
+        }
+
+        static void Bars()
+        {
+            void Shot(Window w, Kadr.UI.Toolbar t, string name)
+            {
+                var root = (FrameworkElement)w.Content;
+                var r = t.Main.TransformToAncestor(root).TransformBounds(new Rect(t.Main.RenderSize));
+                r.Inflate(30, 30); r.Intersect(new Rect(root.RenderSize));
+                File.WriteAllBytes(Path.Combine(_out, name + ".png"), Drawn(root, new Rect(Math.Floor(r.X * _scale) / _scale, Math.Floor(r.Y * _scale) / _scale, r.Width, r.Height)).Png);
+            }
+            Settings.Current.LastColor = AnnotationSurface.Palette[0].ToString();
+            foreach (var (lang, desk) in new[] { ("ru", "desk"), ("en", "desk_dark") })
+            {
+                L.Apply(lang);
+                var (session, o, bar, s) = OpenOverlay(Desk(desk), new Rect(500, 260, 1500, 700));
+                string ru(string r, string e) => lang == "ru" ? r : e;
+                double left() => Canvas.GetLeft(bar.Main);
+                double middle() => left() + bar.Main.ActualWidth / 2;
+                Check($"the bar stands in the middle under the area ({lang})", Math.Abs(middle() - 1250 / _scale) < 1.5, $"{middle() * _scale:F0}");
+                Shot(o, bar, $"bar_{lang}_0");
+                s.Tool = Tool.Arrow; s.Color = AnnotationSurface.Palette[0]; s.SizeLevel = 1; Pump(400);
+                Shot(o, bar, $"bar_{lang}_1_arrow");
+                double was = left(), wide = bar.Main.ActualWidth;
+                s.Tool = Tool.Pen; Pump(80); double during = bar.Main.ActualWidth; Pump(400);
+                Check($"another tool doesn't move or stretch the bar ({lang})", Math.Abs(left() - was) < 0.01 && Math.Abs(bar.Main.ActualWidth - wide) < 1.1 && Math.Abs(during - wide) < 2.1, $"{wide:F1} {during:F1} {bar.Main.ActualWidth:F1}");
+                Press(bar.Main, ru("Цвет — 1…9", "Color — 1…9")); Pump(400);
+                Shot(o, bar, $"bar_{lang}_2_colours");
+                Check($"the colours open in place, the bar keeps its left end ({lang})", bar.Main.ActualWidth > wide + 100 && Math.Abs(left() - was) < 0.01);
+                Press(bar.Main, ru("Цвет — 5", "Color — 5")); Pump(400);
+                Check($"a picked colour folds them back ({lang})", s.Color == AnnotationSurface.Palette[4] && Math.Abs(bar.Main.ActualWidth - wide) < 1.1);
+                Press(bar.Main, ru("Толщина", "Thickness"));
+                Check($"a click on the thickness goes one step up ({lang})", s.SizeLevel == 2);
+                Press(bar.Main, ru("Толщина", "Thickness"));
+                Check($"and round to the thinnest ({lang})", s.SizeLevel == 0);
+                s.SizeLevel = 1;
+                s.Tool = Tool.Text; Pump(400); Shot(o, bar, $"bar_{lang}_3_text");
+                Press(bar.Main, ru("Вид текста", "Text style")); Pump(400); Shot(o, bar, $"bar_{lang}_4_styles");
+                s.Tool = Tool.Counter; Pump(400); Shot(o, bar, $"bar_{lang}_5_counter");
+                s.Tool = Tool.Blur; Pump(400); Shot(o, bar, $"bar_{lang}_6_blur");
+                Press(bar.Main, ru("Чем закрыть", "How to hide")); Pump(400); Shot(o, bar, $"bar_{lang}_7_kinds");
+                bar.CloseChoice(); Pump(400);
+                Check($"a press on the picture folds the choice ({lang})", (string)Get(bar, "_choice") == null && (string)Get(bar, "_optionsKind") == "blur");
+                session.Cancel();
+            }
+            L.Apply("ru");
+
+            foreach (var desk in new[] { "desk", "desk_dark" })
+            {
+                var (c, o, bar, s) = OpenOverlay(Desk(desk), new Rect(260, 150, 2040, 940));
+                s.Load(new Annotation[] { new ArrowAnnotation { Start = new Point(900, 430), End = new Point(1370, 150), Color = AnnotationSurface.Palette[0], SizeLevel = 2 }, new BlurAnnotation { A = new Point(740, 330), B2 = new Point(960, 780), Kind = BlurKind.Pixelate, SizeLevel = 1 } });
+                s.Tool = Tool.Arrow; s.Select(s.Items[0]); Pump(400);
+                File.WriteAllBytes(Path.Combine(_out, $"bar_whole_{desk}.png"), Print(o).img.Png);
+                c.Cancel();
+            }
+
+            // the settings belong to the selected mark, whatever tool is in hand
+            var (ses, ov, tb, sf) = OpenOverlay(Desk(), new Rect(500, 260, 1500, 700));
+            sf.Load(new Annotation[] { new BlurAnnotation { A = new Point(500, 300), B2 = new Point(700, 400), Kind = BlurKind.Gaussian, SizeLevel = 0 } });
+            sf.Tool = Tool.Arrow; sf.Select(sf.Items[0]); Pump(400);
+            Shot(ov, tb, "bar_selected");
+            Check("a selected mark opens its own tool", (string)Get(tb, "_optionsKind") == "blur" && All<TextBlock>(tb.Main).Any(t => t.Text == "Размытие"));
+            ses.Cancel();
+
+            var small = Desk().Crop(new Int32Rect(0, 0, (int)(853 * _scale), (int)(480 * _scale)));
+            (ses, ov, tb, sf) = OpenOverlay(small, new Rect(0, 0, small.Width, small.Height));
+            sf.Tool = Tool.Arrow; Pump(300); Press(tb.Main, "Цвет — 1…9"); Pump(400);
+            Shot(ov, tb, "bar_small");
+            var end = tb.Main.TransformToAncestor((Visual)ov.Content).TransformBounds(new Rect(tb.Main.RenderSize));
+            Check("on a small screen the whole bar is in reach", end.Left >= 0 && end.Right <= 853.5, $"{end.Left:F0}…{end.Right:F0}");
+            ses.Cancel();
+
+            var ed = OffScreenEditor(Checker(700, 380, _scale));
+            Pump(300);
+            var eb = (Kadr.UI.Toolbar)Get(ed, "_toolbar");
+            Check("no button for filming in the editor", !All<FrameworkElement>(eb.Main).Any(e => e.ToolTip is string t && t.StartsWith("Записать")));
+            Shot(ed, eb, "bar_editor");
+            double x0 = eb.Main.Margin.Left;
+            Press(eb.Main, "Цвет — 1…9"); Pump(400);
+            Check("the editor's bar grows to the right too", Math.Abs(eb.Main.Margin.Left - x0) < 0.01 && eb.Main.ActualWidth + x0 < ed.ActualWidth, $"{x0:F1} {eb.Main.Margin.Left:F1} {eb.Main.ActualWidth:F0} of {ed.ActualWidth:F0}");
+            Shot(ed, eb, "bar_editor_colours");
+            ed.Close();
+        }
+
         static void Pin()
         {
             foreach (var (w, h) in new[] { (400, 300), (401, 303) })
@@ -362,10 +482,7 @@ namespace Kadr.Tests
 
         static void Overlay()
         {
-            string desk = Path.Combine(_out, "..", "desk.png");
-            var img = File.Exists(desk)
-                ? PixelImage.FromBitmap(BitmapDecoder.Create(new Uri(Path.GetFullPath(desk)), BitmapCreateOptions.None, BitmapCacheOption.OnLoad).Frames[0], _scale)
-                : Checker(2560, 1440, _scale);
+            var img = Desk();
             var mon = new MonitorInfo { Bounds = new Int32Rect(-6000, 0, img.Width, img.Height), WorkArea = new Int32Rect(-6000, 0, img.Width, img.Height), Scale = _scale };
             var snap = new ScreenSnapshot { Image = img, VirtualBounds = mon.Bounds, Monitors = new() { mon }, Windows = new() };
             foreach (var kind in new[] { "edit", "select", "hint" })
@@ -515,17 +632,13 @@ namespace Kadr.Tests
         /// <summary>A click on a button of the bar under the area to be filmed.</summary>
         static void ClickBar(OverlayWindow o, string caption)
         {
-            var bar = (StackPanel)((RecordPanel)Get(o, "_record")).Panel.Content.Child;
-            var text = bar.Children.OfType<Border>().Select(b => Find<TextBlock>(b)).Single(t => t?.Text == caption);
-            text.RaiseEvent(new MouseButtonEventArgs(Mouse.PrimaryDevice, Environment.TickCount, MouseButton.Left) { RoutedEvent = Mouse.MouseUpEvent });
+            var buttons = ((RecordPanel)Get(o, "_record")).Panel.Children.OfType<GlassPanel>().SelectMany(p => ((StackPanel)p.Content.Child).Children.OfType<ToolButton>());
+            ((Action)Get(buttons.Single(b => Find<TextBlock>(b)?.Text == caption), "Click"))();
         }
 
         static void RecordOverlay()
         {
-            string desk = Path.Combine(_out, "..", "desk.png");
-            var img = File.Exists(desk)
-                ? PixelImage.FromBitmap(BitmapDecoder.Create(new Uri(Path.GetFullPath(desk)), BitmapCreateOptions.None, BitmapCacheOption.OnLoad).Frames[0], _scale)
-                : Checker(2560, 1440, _scale);
+            var img = Desk();
             var mon = new MonitorInfo { Bounds = new Int32Rect(-6000, 0, img.Width, img.Height), WorkArea = new Int32Rect(-6000, 0, img.Width, img.Height), Scale = _scale };
             var snap = new ScreenSnapshot { Image = img, VirtualBounds = mon.Bounds, Monitors = new() { mon }, Windows = new() };
             (MonitorInfo m, Int32Rect a, bool countdown) asked = default;
@@ -548,7 +661,7 @@ namespace Kadr.Tests
             o.SelectArea(new Rect(333, 251, 1201, 703));
             Picture(o, "rec_overlay_area");
             Check("the bar for video replaces the markup tools", ((RecordPanel)Get(o, "_record")).Panel.IsVisible && !((Kadr.UI.Toolbar)Get(o, "_toolbar")).Main.IsVisible);
-            ClickBar(o, "Отсчёт 3 с");
+            ClickBar(o, "Через 3 с");
             Check("the countdown button starts with a countdown", asked.m == mon && asked.countdown);
             asked = default;
             (s, o) = Open(true);
@@ -949,6 +1062,33 @@ namespace Kadr.Tests
             return new PixelImage(w, h, px, s);
         }
 
+        /// <summary>A part of a window drawn by WPF itself, at the scale of the screen.</summary>
+        static PixelImage Drawn(FrameworkElement root, Rect part)
+        {
+            var v = new DrawingVisual();
+            using (var dc = v.RenderOpen()) dc.DrawRectangle(new VisualBrush(root) { Stretch = Stretch.Fill, ViewboxUnits = BrushMappingMode.Absolute, Viewbox = part }, null, new Rect(part.Size));
+            RenderOptions.SetBitmapScalingMode(v, BitmapScalingMode.NearestNeighbor);
+            var b = new RenderTargetBitmap((int)Math.Round(part.Width * _scale), (int)Math.Round(part.Height * _scale), 96 * _scale, 96 * _scale, PixelFormats.Pbgra32);
+            b.Render(v);
+            return PixelImage.FromBitmap(b, _scale);
+        }
+
+        /// <summary>While the monitor sleeps Windows shows no contents of ordinary windows, not even to PrintWindow: then WPF draws them itself.</summary>
+        static readonly Lazy<bool> Asleep = new(() =>
+        {
+            var w = new Window { WindowStyle = WindowStyle.None, ResizeMode = ResizeMode.NoResize, ShowActivated = false, ShowInTaskbar = false, WindowStartupLocation = WindowStartupLocation.Manual, Left = -4000, Top = 60, Width = 60, Height = 60, Background = Brushes.Red };
+            w.Show();
+            bool drawn = false;
+            for (int i = 0; i < 10 && !drawn; i++)
+            {
+                Pump(100);
+                var img = (PixelImage)typeof(ScreenCapture).GetMethod("PrintWindowImage", F).Invoke(null, new object[] { new WindowInteropHelper(w).Handle, new Int32Rect(-4000, 60, 60, 60) });
+                drawn = img != null && img.Pixels[(30 * img.Width + 30) * 4 + 2] == 255 && img.Pixels[(30 * img.Width + 30) * 4] == 0;
+            }
+            w.Close();
+            return !drawn;
+        });
+
         static (PixelImage img, Int32Rect at) Print(Window w)
         {
             // windows hidden from capture come out black: lift that for the picture
@@ -959,10 +1099,18 @@ namespace Kadr.Tests
             var at = new Int32Rect(r.Left, r.Top, r.Width, r.Height);
             PixelImage img = null;
             // a busy machine may need a moment before the first frame is there
-            for (int i = 0; i < 15 && img == null; i++)
+            for (int i = 0; i < 15 && img == null && (w.AllowsTransparency || !Asleep.Value); i++)
             {
                 if (i > 0) Pump(200);
                 img = (PixelImage)typeof(ScreenCapture).GetMethod("PrintWindowImage", F).Invoke(null, new object[] { h, at });
+            }
+            if (img == null && w.Content is FrameworkElement root)
+            {
+                var o = root.PointToScreen(new Point(0, 0));
+                var b = new RenderTargetBitmap((int)Math.Round(root.ActualWidth * _scale), (int)Math.Round(root.ActualHeight * _scale), 96 * _scale, 96 * _scale, PixelFormats.Pbgra32);
+                b.Render(root);
+                img = PixelImage.FromBitmap(b, _scale);
+                at = new Int32Rect((int)Math.Round(o.X), (int)Math.Round(o.Y), img.Width, img.Height);
             }
             return (img ?? throw new InvalidOperationException("the window didn't draw"), at);
         }

@@ -34,9 +34,9 @@ namespace Kadr.UI
             var img = r.Base;
             double iw = img.DipWidth, ih = img.DipHeight;
             var wa = SystemParameters.WorkArea;
-            Width = Math.Clamp(iw + 160, 980, Math.Max(980, wa.Width * 0.9));
-            Height = Math.Clamp(ih + 220, 640, Math.Max(640, wa.Height * 0.9));
-            MinWidth = 820; MinHeight = 520;
+            Width = Math.Clamp(iw + 160, 1100, Math.Max(1100, wa.Width * 0.9));
+            Height = Math.Clamp(ih + 200, 640, Math.Max(640, wa.Height * 0.9));
+            MinWidth = 940; MinHeight = 520;
             Icon = App.AppIconImage;
             UseLayoutRounding = true;
 
@@ -58,24 +58,23 @@ namespace Kadr.UI
                 VerticalAlignment = VerticalAlignment.Center,
             };
 
-            _stage = new Grid { Margin = new Thickness(40, 30, 40, 96), ClipToBounds = false };
+            _stage = new Grid { Margin = new Thickness(40, 30, 40, 100), ClipToBounds = false };
             _stage.Children.Add(r.IsWindow ? _paper : Shadow.Under(_paper, 0, blur: 30, depth: 8, opacity: 0.5));
 
-            _toolbar = new Toolbar(_surface, showPin: true);
+            _toolbar = new Toolbar(_surface, overlay: false);
             _toolbar.CopyClicked += () => Done();
             _toolbar.SaveClicked += SaveAs;
             _toolbar.PinClicked += () => { App.PinImage(Render(), null); _finished = true; Close(); };
             _toolbar.CloseClicked += Close;
-            var bottom = new StackPanel { VerticalAlignment = VerticalAlignment.Bottom, HorizontalAlignment = HorizontalAlignment.Center, Margin = new Thickness(0, 0, 0, 22) };
-            _toolbar.Options.HorizontalAlignment = HorizontalAlignment.Center;
-            _toolbar.Options.Margin = new Thickness(0, 0, 0, 6);
-            bottom.Children.Add(_toolbar.Options);
-            bottom.Children.Add(_toolbar.Main);
+            _toolbar.Main.VerticalAlignment = VerticalAlignment.Bottom;
+            _toolbar.Main.HorizontalAlignment = HorizontalAlignment.Left;
 
             var root = new Grid();
             root.Children.Add(_stage);
-            root.Children.Add(bottom);
+            root.Children.Add(_toolbar.Main);
             Content = root;
+            root.SizeChanged += (_, _) => PlaceBar(root.ActualWidth, keep: false);
+            _toolbar.Resized += () => PlaceBar(root.ActualWidth, keep: true);
 
             _stage.SizeChanged += (_, _) => FitZoom();
             _surface.MouseLeftButtonDown += OnDown;
@@ -98,6 +97,17 @@ namespace Kadr.UI
             Native.DwmSetWindowAttribute(hwnd, 20 /* DWMWA_USE_IMMERSIVE_DARK_MODE */, ref dark, 4);
             int caption = 0x001B1818; // COLORREF 0x00BBGGRR
             Native.DwmSetWindowAttribute(hwnd, 35 /* DWMWA_CAPTION_COLOR */, ref caption, 4);
+        }
+
+        double _barX = double.NaN;
+
+        /// <summary>In the middle of the window; when a tool opens, the bar grows to the right and nothing slips from under the pointer.</summary>
+        void PlaceBar(double width, bool keep)
+        {
+            double w = _toolbar.Main.ActualWidth;
+            if (w == 0 || width == 0) return;
+            if (!keep || double.IsNaN(_barX)) _barX = (width - w) / 2;
+            _toolbar.Main.Margin = new Thickness(Math.Max(8, Math.Min(_barX, width - w - 8)), 0, 0, 26);
         }
 
         void FitZoom()
@@ -129,6 +139,7 @@ namespace Kadr.UI
 
         void OnDown(object s, MouseButtonEventArgs e)
         {
+            _toolbar.CloseChoice();
             var p = e.GetPosition(_surface);
             if (_surface.OnDown(p, Keyboard.Modifiers, e.ClickCount))
             {
