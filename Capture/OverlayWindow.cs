@@ -937,6 +937,7 @@ namespace Kadr.Capture
         /// </summary>
         internal System.Windows.Media.Imaging.BitmapSource PromoMoment(PromoFilm.Moment m, IReadOnlyList<WindowInfo> windows, out Rect at)
         {
+            _toolbar.Motion = false;
             _hint.Visibility = _loupe.Visibility = _hoverRect.Visibility = _hoverLabel.Visibility = Visibility.Collapsed;
             _hoverWin = null;
             var cursor = new Point(m.Cursor[0], m.Cursor[1]);
@@ -967,7 +968,6 @@ namespace Kadr.Capture
                 ["loupe"] = new FrameworkElement[] { _loupe },
                 ["hint"] = new FrameworkElement[] { _hint },
                 ["bar"] = new FrameworkElement[] { _record != null && _session.Record ? _record.Panel : _toolbar.Main },
-                ["options"] = new FrameworkElement[] { _toolbar.Options },
                 ["window"] = new FrameworkElement[] { _hoverRect },
                 ["title"] = new FrameworkElement[] { _hoverLabel },
             };
