@@ -129,11 +129,15 @@ def shoot(url, lang, out, todo):
         b.close()
 
 
+# the exact way from a picture to a video: the quick one turns a clean light grey greenish
+COLOUR = "format=gbrp,scale=out_color_matrix=bt709:out_range=tv:flags=lanczos+accurate_rnd+full_chroma_int+full_chroma_inp,format=yuv420p,setparams=range=tv:colorspace=bt709:color_primaries=bt709:color_trc=bt709"
+
+
 def encode(out, T, first=0, fps=60):
     """The picture and the sound. A piece starts at its own frame, and so does its sound."""
     sound.build(out / "sound.wav", T, T["stop2"])
     subprocess.run(["ffmpeg", "-v", "error", "-y", "-framerate", str(fps), "-start_number", str(first), "-i", str(out / "frames" / "%05d.jpg"), "-ss", str(first / fps), "-i", str(out / "sound.wav"), "-shortest", "-c:a", "aac", "-b:a", "160k", "-c:v", "libx264", "-preset", "slow", "-crf", "17", "-pix_fmt", "yuv420p",
-                    "-x264-params", "aq-mode=3:aq-strength=0.9:deblock=-1,-1", "-vf", "scale=out_color_matrix=bt709:out_range=tv", "-colorspace", "bt709", "-color_primaries", "bt709", "-color_trc", "bt709", "-movflags", "+faststart", str(out / "film.mp4")], check=True)
+                    "-x264-params", "aq-mode=3:aq-strength=0.9:deblock=-1,-1", "-vf", COLOUR, "-movflags", "+faststart", str(out / "film.mp4")], check=True)
     if first: return
     # GitHub plays videos of up to 10 MB: the same film, its bits spread over two passes
     light, log = out / f"kadr-film-{out.name}.mp4", str(out / "light")
