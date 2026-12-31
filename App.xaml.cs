@@ -72,14 +72,6 @@ namespace Kadr
                 return;
             }
 
-            if (Has("--promo-film") && args.Length >= 3)
-            {
-                _ephemeral = true;
-                try { PromoFilm.Run(args[1], args[2]); } catch (Exception ex) { File.WriteAllText(Path.Combine(args[2], "error.txt"), ex.ToString()); }
-                Shutdown();
-                return;
-            }
-
             if (Has("--test-window") && args.Length >= 3)
             {
                 // debug: style a real on-screen window exactly like a Space+click capture

@@ -13,7 +13,7 @@ namespace Kadr.Capture
     {
         // DIPs, multiplied by the monitor scale
         public static double CornerRadius => Settings.Current.WindowCorners == 0 ? 10 : 16;
-        internal const double SideMargin = 44, TopMargin = 32, BottomMargin = 64;
+        const double SideMargin = 44, TopMargin = 32, BottomMargin = 64;
 
         // (blur sigma, vertical offset, opacity) — contact, mid and ambient layers
         static readonly (double sigma, double dy, double opacity)[] Shadows =

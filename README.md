@@ -1,88 +1,130 @@
-# Kadr — macOS-style screenshots and screen recording for Windows
+<p align="center">
+  <picture>
+    <source media="(prefers-color-scheme: dark)" srcset="docs/en/head-dark.png">
+    <img src="docs/en/head.png" width="330" alt="Kadr">
+  </picture>
+</p>
 
-**English** · [Русский](README.ru.md)
+<h3 align="center">Screenshots and screen recording for Windows</h3>
 
-![Kadr](docs/en/hero.png)
+<p align="center">
+  <a href="https://github.com/skybots-tg/kadr/releases/latest/download/Kadr.exe">
+    <picture>
+      <source media="(prefers-color-scheme: dark)" srcset="docs/en/download-dark.png">
+      <img src="docs/en/download.png" width="264" alt="Download for free">
+    </picture>
+  </a>
+</p>
 
-Press **PrtSc** and the screen freezes. Select an area, draw an arrow, type a note, press **Enter**, and the image is already on your clipboard. No separate editor window, no extra clicks. If you miss `Cmd+Shift+4` from macOS, this is it for Windows.
+<p align="center">Windows 10 and 11, no ads, no account<br><a href="README.ru.md">На русском</a></p>
 
-**[⬇ Download Kadr.exe](https://github.com/skybots-tg/kadr/releases/latest/download/Kadr.exe)** · Windows 10/11 (x64) · free, open source, no ads, works offline
+<!-- film -->
 
----
+## Show
 
-## Features
+Press `PrtSc`, select an area, draw an arrow. `Enter`, and the picture is on your clipboard.
 
-- **Region capture on a frozen screen** with a magnifier loupe that shows the pixel grid, coordinates and color. `Shift` locks a square, `Alt` draws from the center, `Space` while selecting moves the frame, arrow keys nudge by one pixel. A click without dragging selects the window under the cursor.
-- **macOS-style window screenshots.** Press `Space`, hover a window and click: rounded corners, soft drop shadow, transparent background. `Alt+click` captures without the shadow.
-- **Annotate in place:** arrows (drag the midpoint to curve them), rectangles, ellipses, pen, highlighter, text in three styles, numbered step counters. Every mark can be selected, moved and recolored. `Ctrl+Z` / `Ctrl+Y`.
-- **Four ways to hide things:** pixelate, blur, solid redaction box and "focus" (blur everything around the area).
-- **Floating thumbnail** after each shot: click to edit, drag the file straight into Telegram, Slack, a browser or Explorer, swipe right to dismiss.
-- **Screen recording** (`Ctrl+Shift+6`): a region, a window or the whole screen, up to 60 fps, with computer sound and your microphone. Countdown, pause, and a way to throw away a bad take; the frame and the buttons never show up in the video. The finished MP4 is in the folder, on the clipboard and in the floating thumbnail at once: play it or drag it into a chat.
-- **Pin to screen** (`Ctrl+P`): keep a screenshot on top of all windows; mouse wheel zooms, `Ctrl+wheel` changes opacity.
-- **Choose the quality:** PNG, pixel for pixel, or JPEG in three levels (Maximum, High, Compact); coloured text stays crisp in JPEG too.
-- **English and Russian interface.** The language follows Windows and can be switched in the settings.
-- **Custom hotkeys**, autostart and save folder in the settings.
-- **Updates itself** from GitHub releases, quietly, when you are not taking a screenshot (can be turned off).
+![Selecting an area, an arrow and the Copy button](docs/en/show.webp)
 
-![Window screenshot with shadow](docs/en/window.png)
+## Hide
 
-![Screen recording](docs/en/record.png)
+Phones, names and amounts go under pixels, blur or a solid box. Or blur everything around the thing that matters.
 
-![Blur and redaction](docs/en/blur.png)
+![Four ways to hide what others shouldn't see](docs/en/hide.webp)
 
-![Region selection with loupe](docs/en/select.png)
+## Record
 
-![Settings](docs/en/settings.png)
+An area, a window or the whole screen, with computer sound and your microphone. The video is ready to paste into a chat.
+
+![Recording a window, and the finished video in the corner](docs/en/record.webp)
+
+## Pin
+
+A screenshot stays above all windows for as long as you need it. The mouse wheel changes its size.
+
+![A pinned screenshot above a form](docs/en/pin.webp)
+
+## And also
+
+- Window shots with a soft shadow on a transparent background: `Space`, then click the window
+- A loupe at the cursor with the pixel grid, coordinates and color
+- A thumbnail in the corner after every shot: drag it into a chat, a browser or a folder
+- Shapes, pen, highlighter, text and numbered steps
+- Works offline, sends nothing anywhere, updates itself
+
+## Install
+
+1. Download [Kadr.exe](https://github.com/skybots-tg/kadr/releases/latest/download/Kadr.exe) and run it
+2. Click **Install**, no admin rights needed
+3. Press `PrtSc`
+
+If Windows says "Windows protected your PC", click **More info**, then **Run anyway**. That happens to programs without a paid signature.
+
+You don't have to install it: **Run without installing** starts Kadr straight from the downloaded file.
 
 ## Hotkeys
 
 | Keys | Action |
 |---|---|
-| `PrtSc`, `Ctrl+Shift+4` | Capture a region |
+| `PrtSc` or `Ctrl+Shift+4` | Capture an area |
 | `Ctrl+Shift+5` | Capture a window |
-| `Shift+PrtSc`, `Ctrl+Shift+3` | Full screen (the monitor under the cursor) |
-| `Ctrl+Shift+6` | Record video: choose what to film; again to finish |
-| `Space` | Before selecting: window mode; while selecting: move the frame |
+| `Shift+PrtSc` or `Ctrl+Shift+3` | Capture the whole screen |
+| `Ctrl+Shift+6` | Record a video, again to finish |
+| `Enter` or `Ctrl+C` | Copy and close |
+| `Ctrl+S` | Save as |
+| `Ctrl+P` | Pin above all windows |
+| `Esc` | Cancel |
+
+Capture and recording hotkeys can be changed in the settings.
+
+<details>
+<summary>All keys and finer points</summary>
+
+<br>
+
+| Keys | Action |
+|---|---|
+| `Space` | Before selecting: window mode. While selecting: move the frame |
+| `Shift`, `Alt` | A square, selecting from the center |
+| Arrow keys | Move the frame by one pixel |
+| Click without selecting | Take the window under the cursor |
+| `Alt` + click on a window | A window shot without the shadow |
 | `A` `R` `O` `P` `H` `T` `N` `B` | Arrow, rectangle, oval, pen, highlighter, text, counter, blur |
-| `1`–`9`, `[` `]` | Color, stroke width |
-| `Enter` / `Ctrl+C` | Copy and close |
-| `Ctrl+S` · `Ctrl+P` · `Esc` | Save as… · pin · cancel |
+| `1`–`9`, `[` `]` | Color, thickness |
+| `Ctrl+Z`, `Ctrl+Y` | Undo, redo |
+| Wheel, `Ctrl` + wheel | Size and opacity of a pinned screenshot |
 
-While choosing what to film, `Enter` takes the whole screen, `Space` the same area as last time, and one more `Enter` starts recording.
+- An arrow can be bent: pull it by the middle. Every mark can be selected, moved and recolored
+- Up to 60 frames a second, with a countdown, a pause and a way to throw away a bad take. The frame and the buttons never show up in the video
+- While choosing what to film, `Enter` takes the whole screen, `Space` the same area as last time, and one more `Enter` starts recording
 
-Capture and recording hotkeys can be changed in the settings (tray icon → Settings…).
+</details>
 
-## Install
+<details>
+<summary>Where screenshots go, and how to uninstall</summary>
 
-1. Download [`Kadr.exe`](https://github.com/skybots-tg/kadr/releases/latest/download/Kadr.exe) and run it.
-2. Click **Install**. Kadr installs for the current user only (no admin rights needed) and adds itself to the Start menu and autostart.
-3. Press `PrtSc`.
+<br>
 
-Windows SmartScreen may say "Windows protected your PC" because the app has no paid code-signing certificate. Click **More info → Run anyway**.
+A screenshot goes to the clipboard and to `Pictures\Screenshots`, a video to the same folder. The folder, the format (PNG or JPEG in three levels), quality and frame rate are in the settings.
 
-Prefer a portable app? The **Run without installing** button runs Kadr straight from the downloaded file.
+To uninstall: Settings → Apps → Kadr → Uninstall. Your screenshots are kept.
 
-**Uninstall:** Settings → Apps → Kadr → Uninstall (or from Kadr's own settings). Your screenshots are kept.
+</details>
 
-## Where screenshots go
+<details>
+<summary>Build from source</summary>
 
-To the clipboard (PNG with transparency, pastes into messengers and documents) and to `Pictures\Screenshots`, named like `Screenshot 2026-09-26 at 14.32.10.png`. The folder and the format (PNG or JPEG) are in the settings; window shots with a shadow always stay PNG, otherwise they would lose their transparency. Videos go to the same folder as `Screen Recording 2026-09-26 at 14.32.10.mp4` (H.264 and AAC, plays everywhere); quality and frame rate are in the settings. Kadr works fully offline and sends nothing anywhere.
+<br>
 
-## Build from source
-
-Requires the [.NET 8 SDK](https://dotnet.microsoft.com/download/dotnet/8.0) (WPF).
+Requires the [.NET 8 SDK](https://dotnet.microsoft.com/download/dotnet/8.0).
 
 ```
 dotnet build -c Release
-dotnet publish -c Release -r win-x64 --self-contained true -p:PublishSingleFile=true -p:IncludeNativeLibrariesForSelfExtract=true -p:EnableCompressionInSingleFile=true -o dist
+dotnet run --project tests -c Release
 ```
 
-Releases are published with `python release.py notes.md`: it builds Kadr.exe and adds `update.json` (version, size, checksum, notes), which installed copies read to update themselves.
-
-Checks: `dotnet run --project tests -c Release`. They open Kadr's real windows beyond the edge of the screen and compare them pixel by pixel.
-
-The README images are generated by `python promo/build.py`: it renders demo pages from `promo/src` and draws Kadr's real interface on top of them (`Kadr.exe --promo`).
+</details>
 
 ## License
 
-MIT. Icons are hand-drawn in the style of [Lucide](https://lucide.dev) (ISC).
+MIT
