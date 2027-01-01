@@ -17,7 +17,7 @@ namespace Kadr.UI
 
         InstallWindow(bool uninstall, bool promo)
         {
-            Title = uninstall ? L.T("Удаление Кадра", "Uninstall Kadr") : L.T("Установка Кадра", "Install Kadr");
+            Title = uninstall ? L.T("Удаление Kadr", "Uninstall Kadr") : L.T("Установка Kadr", "Install Kadr");
             Width = 460; SizeToContent = SizeToContent.Height;
             ResizeMode = ResizeMode.NoResize;
             WindowStartupLocation = WindowStartupLocation.CenterScreen;
@@ -58,7 +58,7 @@ namespace Kadr.UI
                 root.Children.Add(autoRow);
 
                 bool update = Installer.IsInstalled && !promo;
-                var hint = Text(update ? L.T("Кадр уже установлен — версия будет обновлена.", "Kadr is already installed — it will be updated.") : L.T("Установится только для вас, права администратора не нужны.", "Installs for you only, no admin rights needed."), 12, dim: true);
+                var hint = Text(update ? L.T("Kadr уже установлен — версия будет обновлена.", "Kadr is already installed — it will be updated.") : L.T("Установится только для вас, права администратора не нужны.", "Installs for you only, no admin rights needed."), 12, dim: true);
                 hint.Margin = new Thickness(0, 10, 0, 0);
                 root.Children.Add(hint);
 
@@ -87,7 +87,7 @@ namespace Kadr.UI
             }
             else
             {
-                root.Children.Add(Text(L.T("Удалить Кадр?", "Uninstall Kadr?"), 22, weight: FontWeights.SemiBold));
+                root.Children.Add(Text(L.T("Удалить Kadr?", "Uninstall Kadr?"), 22, weight: FontWeights.SemiBold));
                 var sub = Text(L.T("Приложение, ярлык, автозапуск и настройки будут удалены. Ваши снимки останутся в папке.", "The app, its shortcut, autostart and settings will be removed. Your screenshots stay in their folder."), 13.5, dim: true);
                 sub.Margin = new Thickness(0, 6, 0, 0);
                 root.Children.Add(sub);

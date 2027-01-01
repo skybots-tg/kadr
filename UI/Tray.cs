@@ -28,7 +28,7 @@ namespace Kadr.UI
             catch { ico = SystemIcons.Application; }
 
             _idle = ico;
-            _icon = new NotifyIcon { Icon = ico, Text = L.T("Кадр — скриншоты", "Kadr — screenshots"), Visible = true, ContextMenuStrip = BuildMenu() };
+            _icon = new NotifyIcon { Icon = ico, Text = L.T("Kadr — скриншоты", "Kadr — screenshots"), Visible = true, ContextMenuStrip = BuildMenu() };
             _icon.MouseClick += (_, e) =>
             {
                 if (e.Button == MouseButtons.Left) _app.Dispatcher.BeginInvoke(() => { if (RecordingSession.Current is { } r) r.Stop(); else _app.StartCapture(false); });
@@ -39,7 +39,7 @@ namespace Kadr.UI
         public void FollowRecording()
         {
             var r = RecordingSession.Current;
-            string text = r == null ? L.T("Кадр — скриншоты", "Kadr — screenshots")
+            string text = r == null ? L.T("Kadr — скриншоты", "Kadr — screenshots")
                 : r.Filming ? L.T("Идёт запись", "Recording") + " " + RecordingBar.Format(r.Elapsed) + L.T(" — нажмите, чтобы закончить", " — click to finish")
                 : L.T("Запись сейчас начнётся — нажмите, чтобы отменить", "Recording is about to start — click to cancel");
             if (_icon.Text != text) _icon.Text = text;

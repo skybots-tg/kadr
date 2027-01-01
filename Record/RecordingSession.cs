@@ -105,7 +105,7 @@ namespace Kadr.Record
                 bool denied = ex is UnauthorizedAccessException || ex.HResult == unchecked((int)0x80070005);
                 Welcome.ShowNotice(L.T("Микрофон не записывается", "The microphone isn't being recorded"), denied
                     ? L.T("Windows не даёт к нему доступ. Включите его: Параметры → Конфиденциальность → Микрофон → классические приложения.", "Windows denies access to it. Turn it on in Settings → Privacy → Microphone → desktop apps.")
-                    : L.T("Он отключён или занят другой программой. Как только появится, Кадр подхватит его сам.", "It is unplugged or taken by another program. Kadr will pick it up as soon as it is back."));
+                    : L.T("Он отключён или занят другой программой. Как только появится, Kadr подхватит его сам.", "It is unplugged or taken by another program. Kadr will pick it up as soon as it is back."));
             }
             Changed?.Invoke();
         }

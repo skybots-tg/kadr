@@ -32,7 +32,7 @@ namespace Kadr.UI
             ShowInTaskbar = false;
             Topmost = true;
             SizeToContent = SizeToContent.WidthAndHeight;
-            Title = L.T("Кадр — закреплено", "Kadr — pinned");
+            Title = L.T("Kadr — закреплено", "Kadr — pinned");
             if (screenRect == null) WindowStartupLocation = WindowStartupLocation.CenterScreen;
 
             UseLayoutRounding = true;

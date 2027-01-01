@@ -10,7 +10,8 @@ namespace Kadr.Core
     {
         public static bool En { get; private set; }
 
-        public static string AppName => En ? "Kadr" : "Кадр";
+        /// <summary>The name is the same in both languages (it was «Кадр» in Russian up to 1.6.0).</summary>
+        public const string AppName = "Kadr";
 
         public static string T(string ru, string en) => En ? en : ru;
 

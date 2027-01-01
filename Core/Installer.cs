@@ -71,9 +71,9 @@ namespace Kadr.Core
         /// <summary>Start menu shortcut and the "Apps &amp; features" entry for the installed exe.</summary>
         static void Register()
         {
-            // the shortcut is named in the UI language: drop the one left from the other language
+            // up to 1.6.0 the shortcut was called «Кадр» in Russian: drop the one left from it
             foreach (var n in AllShortcutNames) if (n != L.AppName) TryDelete(ShortcutFor(n));
-            CreateShortcut(ShortcutPath, InstalledExe, L.T("Кадр — скриншоты как на Mac", "Kadr — macOS-style screenshots"));
+            CreateShortcut(ShortcutPath, InstalledExe, L.T("Kadr — скриншоты как на Mac", "Kadr — macOS-style screenshots"));
 
             using (var k = Registry.CurrentUser.CreateSubKey(UninstallKey))
             {

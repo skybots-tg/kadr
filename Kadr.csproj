@@ -11,8 +11,8 @@
     <ApplicationIcon>Assets\kadr.ico</ApplicationIcon>
     <AssemblyName>Kadr</AssemblyName>
     <RootNamespace>Kadr</RootNamespace>
-    <Product>Кадр</Product>
-    <Version>1.6.0</Version>
+    <Product>Kadr</Product>
+    <Version>1.6.1</Version>
     <Authors>Kadr</Authors>
     <Description>Скриншоты как на Mac — для Windows</Description>
     <RepositoryUrl>https://github.com/skybots-tg/kadr</RepositoryUrl>

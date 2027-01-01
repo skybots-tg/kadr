@@ -33,7 +33,7 @@ namespace Kadr.UI
             ShowActivated = false;
             Topmost = true;
             UseLayoutRounding = true;
-            Title = L.T("Кадр — запись", "Kadr — recording");
+            Title = L.T("Kadr — запись", "Kadr — recording");
             WindowStartupLocation = WindowStartupLocation.Manual;
             Left = Top = -20000; // out of sight until it knows its place
         }

@@ -21,7 +21,7 @@ namespace Kadr.UI
             var head = new StackPanel { Orientation = Orientation.Horizontal, Margin = new Thickness(0, 0, 0, 12) };
             if (App.AppIconImage != null) head.Children.Add(new Image { Source = App.AppIconImage, Width = 30, Height = 30, Margin = new Thickness(0, 0, 10, 0) });
             var titles = new StackPanel { VerticalAlignment = VerticalAlignment.Center };
-            titles.Children.Add(new TextBlock { Text = L.T("Кадр работает", "Kadr is running"), Foreground = Brushes.White, FontSize = 15, FontWeight = FontWeights.SemiBold, FontFamily = KFonts.Family });
+            titles.Children.Add(new TextBlock { Text = L.T("Kadr работает", "Kadr is running"), Foreground = Brushes.White, FontSize = 15, FontWeight = FontWeights.SemiBold, FontFamily = KFonts.Family });
             titles.Children.Add(new TextBlock { Text = L.T("Живёт в трее · сочетания меняются в настройках", "Lives in the tray · hotkeys can be changed in the settings"), Foreground = new SolidColorBrush(Color.FromArgb(150, 255, 255, 255)), FontSize = 11.5, FontFamily = KFonts.Family });
             head.Children.Add(titles);
             stack.Children.Add(head);
@@ -58,7 +58,7 @@ namespace Kadr.UI
             var head = new StackPanel { Orientation = Orientation.Horizontal, Margin = new Thickness(0, 0, 0, 8) };
             if (App.AppIconImage != null) head.Children.Add(new Image { Source = App.AppIconImage, Width = 30, Height = 30, Margin = new Thickness(0, 0, 10, 0) });
             var titles = new StackPanel { VerticalAlignment = VerticalAlignment.Center };
-            titles.Children.Add(new TextBlock { Text = L.T($"Кадр обновлён до {version}", $"Kadr updated to {version}"), Foreground = Brushes.White, FontSize = 15, FontWeight = FontWeights.SemiBold, FontFamily = KFonts.Family });
+            titles.Children.Add(new TextBlock { Text = L.T($"Kadr обновлён до {version}", $"Kadr updated to {version}"), Foreground = Brushes.White, FontSize = 15, FontWeight = FontWeights.SemiBold, FontFamily = KFonts.Family });
             titles.Children.Add(new TextBlock { Text = L.T("Обновление установилось автоматически", "The update was installed automatically"), Foreground = new SolidColorBrush(Color.FromArgb(150, 255, 255, 255)), FontSize = 11.5, FontFamily = KFonts.Family });
             head.Children.Add(titles);
             stack.Children.Add(head);

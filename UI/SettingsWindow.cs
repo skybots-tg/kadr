@@ -33,7 +33,7 @@ namespace Kadr.UI
 
         SettingsWindow()
         {
-            Title = L.T("Кадр — настройки", "Kadr — settings");
+            Title = L.T("Kadr — настройки", "Kadr — settings");
             Width = 600; Height = 760; MinWidth = 520; MinHeight = 480;
             WindowStartupLocation = WindowStartupLocation.CenterScreen;
 
@@ -95,13 +95,13 @@ namespace Kadr.UI
             };
             if (Installer.IsInstalledCopy)
             {
-                var un = new PillButton(L.T("Удалить Кадр", "Uninstall Kadr"), primary: false, danger: true) { HorizontalAlignment = HorizontalAlignment.Right };
+                var un = new PillButton(L.T("Удалить Kadr", "Uninstall Kadr"), primary: false, danger: true) { HorizontalAlignment = HorizontalAlignment.Right };
                 un.Click += () => App.ConfirmUninstall(this);
                 sys.Add(Row(L.T("Удаление", "Uninstall"), L.T("Снимки в папке останутся", "Your screenshots stay in the folder"), un));
             }
             root.Children.Add(Card(sys.ToArray()));
 
-            var gh = Link(L.T("Кадр на GitHub", "Kadr on GitHub"));
+            var gh = Link(L.T("Kadr на GitHub", "Kadr on GitHub"));
             gh.Margin = new Thickness(4, 16, 0, 0);
             gh.MouseLeftButtonUp += (_, _) => { try { Process.Start(new ProcessStartInfo("https://github.com/skybots-tg/kadr") { UseShellExecute = true }); } catch { } };
             root.Children.Add(gh);

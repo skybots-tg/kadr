@@ -44,7 +44,7 @@ namespace Kadr.UI
             Topmost = true;
             ShowActivated = false;
             SizeToContent = SizeToContent.WidthAndHeight;
-            Title = L.T("Кадр — миниатюра", "Kadr — thumbnail");
+            Title = L.T("Kadr — миниатюра", "Kadr — thumbnail");
 
             var img = r.Image;
             double iw = img.Width / img.Scale, ih = img.Height / img.Scale;

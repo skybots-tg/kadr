@@ -1082,8 +1082,10 @@ namespace Kadr.Tests
             for (int i = 0; i < 10 && !drawn; i++)
             {
                 Pump(100);
-                var img = (PixelImage)typeof(ScreenCapture).GetMethod("PrintWindowImage", F).Invoke(null, new object[] { new WindowInteropHelper(w).Handle, new Int32Rect(-4000, 60, 60, 60) });
-                drawn = img != null && img.Pixels[(30 * img.Width + 30) * 4 + 2] == 255 && img.Pixels[(30 * img.Width + 30) * 4] == 0;
+                var r = Rc(w); // in pixels: at a scale other than 100 % they are not the units of the window
+                var img = (PixelImage)typeof(ScreenCapture).GetMethod("PrintWindowImage", F).Invoke(null, new object[] { new WindowInteropHelper(w).Handle, new Int32Rect(r.Left, r.Top, r.Width, r.Height) });
+                int mid = img == null ? 0 : (img.Height / 2 * img.Width + img.Width / 2) * 4;
+                drawn = img != null && img.Pixels[mid + 2] == 255 && img.Pixels[mid] == 0;
             }
             w.Close();
             return !drawn;
