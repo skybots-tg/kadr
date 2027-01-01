@@ -18,7 +18,7 @@
 
 <p align="center">Windows 10 and 11, no ads, no account<br><a href="README.ru.md">На русском</a></p>
 
-<!-- film -->
+https://github.com/user-attachments/assets/a9a47934-7e43-40de-9cdb-022c59893021
 
 ## Show
 

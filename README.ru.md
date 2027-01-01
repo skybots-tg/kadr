@@ -18,7 +18,7 @@
 
 <p align="center">Windows 10 и 11, без рекламы и регистрации<br><a href="README.md">In English</a></p>
 
-<!-- film -->
+https://github.com/user-attachments/assets/c1877867-8754-42c5-ac19-78e719df86fc
 
 ## Показать
 
