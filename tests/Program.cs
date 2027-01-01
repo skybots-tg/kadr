@@ -96,7 +96,7 @@ namespace Kadr.Tests
             ["column"] = new (string, Action)[] { ("Preview column", PreviewColumn) },
             ["cards"] = new (string, Action)[] { ("Preview cards", PreviewLooks) },
             ["bars"] = new (string, Action)[] { ("Markup bar", Bars) },
-            ["overlay"] = new (string, Action)[] { ("Overlay", Overlay) },
+            ["overlay"] = new (string, Action)[] { ("Overlay", Overlay), ("Selection frame", SelectionFrame) },
             ["video"] = new (string, Action)[] { ("Recording clock", ClockRules), ("Recording sound", SoundRules), ("Recording places", PlaceRules), ("Recording windows", RecordLooks) },
             ["video-area"] = new (string, Action)[] { ("Choosing what to film", RecordOverlay) },
             ["windows"] = new (string, Action)[] { ("Window shot", WindowShot), ("Windows and menus", Looks) },
@@ -478,6 +478,42 @@ namespace Kadr.Tests
                 Save(t, $"thumb_{n}_hover");
                 t.Dismiss(false);
             }
+        }
+
+        /// <summary>Eight white circles, all alike and even, and a line that runs through to every corner.</summary>
+        static void SelectionFrame()
+        {
+            var px = new byte[1000 * 800 * 4];
+            for (int i = 0; i < px.Length; i++) px[i] = (byte)(i % 4 == 3 ? 255 : 100);
+            var sel = new Rect(133, 151, 601, 403); // odd sides: the middle of each falls inside a pixel
+            var (_, o, _, _) = OpenOverlay(new PixelImage(1000, 800, px, _scale), sel);
+            var shot = Print(o).img;
+            o.CloseQuietly();
+            File.WriteAllBytes(Path.Combine(_out, "selection_frame.png"), shot.Png);
+
+            double size = (double)o.GetType().GetProperty("HandlePx", F).GetValue(o), ring = Math.Max(1, Math.Round(0.8 * _scale));
+            int half = (int)(size / 2) + 2;
+            int x0 = (int)sel.X, x1 = (int)Math.Round(sel.X + sel.Width / 2), x2 = (int)sel.Right, y0 = (int)sel.Y, y1 = (int)Math.Round(sel.Y + sel.Height / 2), y2 = (int)sel.Bottom;
+            // a circle half a pixel off, or of another size or colour, has pixels inside its ring that are not white
+            int Dull(int cx, int cy)
+            {
+                int n = 0;
+                for (int y = -half; y < half; y++)
+                    for (int x = -half; x < half; x++)
+                        if (Math.Sqrt((x + 0.5) * (x + 0.5) + (y + 0.5) * (y + 0.5)) <= size / 2 - ring - 0.4)
+                            for (int c = 0, i = ((cy + y) * shot.Width + cx + x) * 4; c < 3; c++) if (shot.Pixels[i + c] < 225) { n++; break; }
+                return n;
+            }
+            var dull = new[] { Dull(x0, y0), Dull(x1, y0), Dull(x2, y0), Dull(x2, y1), Dull(x2, y2), Dull(x1, y2), Dull(x0, y2), Dull(x0, y1) };
+            Check("the eight handles are the same white circle on whole pixels", dull.All(n => n == 0), $"({string.Join(" ", dull)})");
+            bool grey = true;
+            for (int i = 0; i < shot.Pixels.Length; i += 4)
+                if (i / 4 / shot.Width <= y2 + half && i / 4 / shot.Width >= y0 && Math.Abs(shot.Pixels[i] - shot.Pixels[i + 2]) > 8) grey = false;
+            Check("the frame has no colour of its own", grey);
+            bool whole = true;
+            for (int y = y2 - 40; y < y2 - half; y++) whole &= shot.Pixels[(y * shot.Width + x2) * 4] > 230;
+            for (int x = x2 - 40; x < x2 - half; x++) whole &= shot.Pixels[(y2 * shot.Width + x) * 4] > 230;
+            Check("the line runs to the corner", whole);
         }
 
         static void Overlay()

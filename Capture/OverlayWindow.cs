@@ -6,7 +6,6 @@ using System.Windows.Input;
 using System.Windows.Interop;
 using System.Windows.Media;
 using System.Windows.Media.Animation;
-using System.Windows.Media.Effects;
 using System.Windows.Shapes;
 using Kadr.Core;
 using Kadr.Editor;
@@ -107,12 +106,11 @@ namespace Kadr.Capture
             _chrome.Children.Add(_selBorder);
             for (int i = 0; i < 8; i++)
             {
-                double side = i == RedHandle ? 12 : 8; // the frame looks like the sign of the program: white, with a red dot on its corner
+                // no Effect here: it would draw the circle into a texture and leave its edge in steps
                 _handles[i] = new Ellipse
                 {
-                    Width = side, Height = side, Fill = i == RedHandle ? Theme.RedInk : Brushes.White, Stroke = new SolidColorBrush(Color.FromArgb(90, 0, 0, 0)), StrokeThickness = i == RedHandle ? 0 : 1,
+                    Width = HandlePx / _s, Height = HandlePx / _s, Fill = Brushes.White, Stroke = new SolidColorBrush(Color.FromArgb(120, 0, 0, 0)), StrokeThickness = Math.Max(1, Math.Round(0.8 * _s)) / _s,
                     IsHitTestVisible = false, Visibility = Visibility.Collapsed,
-                    Effect = new DropShadowEffect { BlurRadius = 3, ShadowDepth = 0.5, Direction = 270, Opacity = 0.35 },
                 };
                 _chrome.Children.Add(_handles[i]);
             }
@@ -161,7 +159,8 @@ namespace Kadr.Capture
             Deactivated += (_, _) => { _spaceHeld = false; };
         }
 
-        const int RedHandle = 4; // the lower right one
+        /// <summary>The size of a handle in pixels, an even number: its middle lies on the edge of the selection, between two pixels.</summary>
+        double HandlePx => 2 * Math.Round(4.4 * _s);
 
         static Grid Pill(UIElement child, Thickness pad, double radius = 13)
         {
@@ -517,8 +516,6 @@ namespace Kadr.Capture
                 el.StrokeThickness = thick;
                 Canvas.SetLeft(el, d.X - off); Canvas.SetTop(el, d.Y - off);
                 el.Width = d.Width + 2 * off; el.Height = d.Height + 2 * off;
-                // the line stops short of the red dot
-                el.Clip = !showHandles ? null : new CombinedGeometry(GeometryCombineMode.Exclude, new RectangleGeometry(new Rect(-1, -1, el.Width + 2, el.Height + 2)), new EllipseGeometry(new Point(d.Width + off, d.Height + off), 10, 10));
             }
             Outline(_selBorder, line, line);
             Outline(_selShade, px1, line + px1);
@@ -528,8 +525,7 @@ namespace Kadr.Capture
             {
                 bool vis = showHandles && (i % 2 == 0 || (i % 4 == 1 ? d.Width > 60 : d.Height > 60));
                 _handles[i].Visibility = vis ? Visibility.Visible : Visibility.Collapsed;
-                double half = _handles[i].Width / 2;
-                Canvas.SetLeft(_handles[i], hs[i].X - half); Canvas.SetTop(_handles[i], hs[i].Y - half);
+                PlaceAt(_handles[i], Math.Round(hs[i].X * _s) / _s - _handles[i].Width / 2, Math.Round(hs[i].Y * _s) / _s - _handles[i].Height / 2);
             }
 
             _sizeText.Text = $"{(int)Math.Round(_sel.Width)} × {(int)Math.Round(_sel.Height)}";
